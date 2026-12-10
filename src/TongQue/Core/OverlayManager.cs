@@ -1,0 +1,240 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
+using Windows.Graphics;
+
+namespace TongQue.Core;
+
+/// <summary>每个显示器一层遮罩；主屏可输入，副屏只显示。显示期间每秒重申置顶。</summary>
+public sealed class OverlayManager : IDisposable
+{
+    private sealed class Entry
+    {
+        public IntPtr MonitorHandle;
+        public Win32.RECT Rect;
+        public bool IsPrimaryMonitor;
+        public Views.OverlayWindow Window = null!;
+    }
+
+    private readonly List<Entry> _entries = new();
+    private readonly DispatcherQueueTimer _topmost;
+    private bool _disposed;
+
+    public bool IsVisible { get; private set; }
+    public Views.OverlayWindow? Primary { get; private set; }
+
+    public event Action<string>? PinSubmitted;
+    public event Action<string>? PausePinSubmitted;
+    public event Action? ForgotRequested;
+    public event Action<string>? ResetAnswerSubmitted;
+    public event Action<string, string>? ResetPinSubmitted;
+    public event Action? ResetCancelled;
+
+    public OverlayManager()
+    {
+        _topmost = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _topmost.Interval = TimeSpan.FromSeconds(1);
+        _topmost.Tick += (_, _) => ReassertTopmost();
+    }
+
+    public void Show(Rule rule, IntPtr targetHwnd)
+    {
+        var monitors = EnumerateMonitors();
+        if (monitors.Count == 0)
+            return;
+
+        EnsureWindows(monitors);
+        var targetMonitor = targetHwnd != IntPtr.Zero
+            ? Win32.MonitorFromWindow(targetHwnd, Win32.MONITOR_DEFAULTTONEAREST)
+            : IntPtr.Zero;
+
+        var pinLength = AppState.Instance.Settings.PinLength;
+        Primary = null;
+
+        var index = 0;
+        foreach (var entry in _entries)
+        {
+            entry.Window.Configure(rule.Name, pinLength);
+            var isPrimary = targetMonitor != IntPtr.Zero
+                ? entry.MonitorHandle == targetMonitor
+                : entry.IsPrimaryMonitor;
+
+            ShowWindow(entry, isPrimary, index++);
+            if (isPrimary)
+                Primary = entry.Window;
+        }
+
+        if (Primary is null && _entries.Count > 0)
+            Primary = _entries[0].Window;
+
+        IsVisible = true;
+        _topmost.Start();
+    }
+
+    public void Hide()
+    {
+        foreach (var entry in _entries)
+            entry.Window.AppWindow.Hide();
+
+        IsVisible = false;
+        Primary = null;
+        _topmost.Stop();
+    }
+
+    public void ShowError(string message)
+    {
+        foreach (var entry in _entries)
+            entry.Window.ShowError(message);
+    }
+
+    public void ShowResetQuestion(string question)
+    {
+        foreach (var entry in _entries)
+            entry.Window.ShowResetQuestion(question);
+    }
+
+    public void ShowResetNewPin()
+    {
+        foreach (var entry in _entries)
+            entry.Window.ShowResetNewPin();
+    }
+
+    public void ShowResetError(string message)
+    {
+        foreach (var entry in _entries)
+            entry.Window.ShowResetError(message);
+    }
+
+    public void BackToPin()
+    {
+        foreach (var entry in _entries)
+            entry.Window.BackToPin();
+    }
+
+    public void ReassertTopmost()
+    {
+        foreach (var entry in _entries)
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(entry.Window);
+            Win32.SetWindowPos(
+                hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0,
+                Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+        }
+    }
+
+    private void ShowWindow(Entry entry, bool isPrimary, int index)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(entry.Window);
+        if (App.SmokeMode)
+        {
+            // 离屏 + 不激活：测试时不覆盖用户桌面。
+            Win32.MoveWindow(hwnd, -20000 - index * 40, -20000, 800, 600, false);
+            Win32.ShowWindow(hwnd, 4);
+            return;
+        }
+
+        if (isPrimary)
+        {
+            entry.Window.AppWindow.MoveAndResize(ToRect(entry.Rect));
+            entry.Window.AppWindow.Show();
+            entry.Window.Activate();
+            return;
+        }
+
+        entry.Window.AppWindow.MoveAndResize(ToRect(entry.Rect));
+        Win32.ShowWindow(hwnd, 4);
+    }
+
+    private void EnsureWindows(List<MonitorData> monitors)
+    {
+        var same = _entries.Count == monitors.Count;
+        if (same)
+        {
+            for (var i = 0; i < monitors.Count; i++)
+            {
+                if (_entries[i].MonitorHandle != monitors[i].Handle ||
+                    !SameRect(_entries[i].Rect, monitors[i].Rect))
+                {
+                    same = false;
+                    break;
+                }
+            }
+        }
+
+        if (same)
+            return;
+
+        CloseWindows();
+        foreach (var monitor in monitors)
+        {
+            var window = new Views.OverlayWindow();
+            window.PinSubmitted += pin => PinSubmitted?.Invoke(pin);
+            window.PausePinSubmitted += pin => PausePinSubmitted?.Invoke(pin);
+            window.ForgotRequested += () => ForgotRequested?.Invoke();
+            window.ResetAnswerSubmitted += answer => ResetAnswerSubmitted?.Invoke(answer);
+            window.ResetPinSubmitted += (first, second) => ResetPinSubmitted?.Invoke(first, second);
+            window.ResetCancelled += () => ResetCancelled?.Invoke();
+
+            _entries.Add(new Entry
+            {
+                MonitorHandle = monitor.Handle,
+                Rect = monitor.Rect,
+                IsPrimaryMonitor = monitor.IsPrimary,
+                Window = window,
+            });
+        }
+    }
+
+    private void CloseWindows()
+    {
+        foreach (var entry in _entries)
+        {
+            entry.Window.AllowClose = true;
+            entry.Window.Close();
+        }
+
+        _entries.Clear();
+        Primary = null;
+    }
+
+    private static RectInt32 ToRect(Win32.RECT rect) =>
+        new(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+
+    private static bool SameRect(Win32.RECT a, Win32.RECT b) =>
+        a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
+
+    private sealed record MonitorData(IntPtr Handle, Win32.RECT Rect, bool IsPrimary);
+
+    private static List<MonitorData> EnumerateMonitors()
+    {
+        var result = new List<MonitorData>();
+        Win32.EnumDisplayMonitors(
+            IntPtr.Zero,
+            IntPtr.Zero,
+            (monitor, _, _, _) =>
+            {
+                var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
+                if (Win32.GetMonitorInfo(monitor, ref info))
+                {
+                    result.Add(new MonitorData(
+                        monitor,
+                        info.Monitor,
+                        (info.Flags & Win32.MONITORINFOF_PRIMARY) != 0));
+                }
+
+                return true;
+            },
+            IntPtr.Zero);
+
+        return result;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _topmost.Stop();
+        CloseWindows();
+    }
+}

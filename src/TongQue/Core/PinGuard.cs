@@ -37,6 +37,14 @@ public sealed class PinGuard
             _cooldownUntil = DateTimeOffset.Now.AddMinutes(5);
     }
 
+    /// <summary>密保答案：5 次错误直接 5 分钟。</summary>
+    public void FailAnswer()
+    {
+        _fails++;
+        if (_fails >= 5)
+            _cooldownUntil = DateTimeOffset.Now.AddMinutes(5);
+    }
+
     public void Reset()
     {
         _fails = 0;

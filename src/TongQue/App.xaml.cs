@@ -17,6 +17,7 @@ public partial class App : Application
     public MainWindow? MainWindow { get; private set; }
     public Views.OnboardingWindow? OnboardingWindow { get; private set; }
     public TrayIcon? Tray { get; private set; }
+    public LockController? Lock { get; private set; }
 
     public App()
     {
@@ -47,6 +48,14 @@ public partial class App : Application
         Tray = new TrayIcon();
         Tray.Command += OnTrayCommand;
         UpdateTray();
+
+        Lock = new LockController(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
+        Lock.Start();
+        AppState.Instance.PauseChanged += () => Lock?.Refresh();
+
+        var lockTest = GetArgValue("--lock-test");
+        if (lockTest is not null)
+            Lock.SimulatePath(lockTest);
 
         if (AppState.Instance.Settings.Pin is null)
             ShowOnboarding();
@@ -181,9 +190,23 @@ public partial class App : Application
         if (!await VerifyPinAsync("global", "退出铜雀需要 PIN。"))
             return;
 
+        Lock?.Dispose();
+        Lock = null;
         Tray?.Dispose();
         Tray = null;
         Exit();
+    }
+
+    private static string? GetArgValue(string name)
+    {
+        var args = Environment.GetCommandLineArgs();
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        }
+
+        return null;
     }
 
     private void UpdateTray()

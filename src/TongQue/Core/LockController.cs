@@ -1,0 +1,214 @@
+using Microsoft.UI.Dispatching;
+
+namespace TongQue.Core;
+
+/// <summary>前台 → 规则 → 遮罩 → 解锁/宽限/暂停 的编排。</summary>
+public sealed class LockController : IDisposable
+{
+    private readonly ForegroundWatcher _watcher;
+    private readonly OverlayManager _overlays = new();
+    private readonly RuleEngine _engine = new();
+    private readonly DispatcherQueueTimer _tick;
+
+    private ForegroundInfo? _current;
+    private bool _forcedTarget;
+    private Rule? _lockedRule;
+    private bool _disposed;
+
+    public LockController(DispatcherQueue queue)
+    {
+        _watcher = new ForegroundWatcher(queue);
+        _watcher.ForegroundChanged += OnForeground;
+
+        _tick = queue.CreateTimer();
+        _tick.Interval = TimeSpan.FromSeconds(1);
+        _tick.Tick += (_, _) => OnTick();
+
+        _overlays.PinSubmitted += OnPinSubmitted;
+        _overlays.PausePinSubmitted += OnPausePinSubmitted;
+        _overlays.ForgotRequested += OnForgotRequested;
+        _overlays.ResetAnswerSubmitted += OnResetAnswerSubmitted;
+        _overlays.ResetPinSubmitted += OnResetPinSubmitted;
+        _overlays.ResetCancelled += () => _overlays.BackToPin();
+    }
+
+    public bool IsOverlayVisible => _overlays.IsVisible;
+    public Rule? LockedRule => _lockedRule;
+
+    public void Start()
+    {
+        _watcher.Start();
+        _tick.Start();
+    }
+
+    public void Refresh()
+    {
+        if (AppState.Instance.IsPaused)
+        {
+            HideOverlay();
+            return;
+        }
+
+        if (_current is null)
+        {
+            HideOverlay();
+            return;
+        }
+
+        var rule = _engine.Match(_current, AppState.Instance.Settings.Rules);
+        if (rule is null || _engine.InGrace(rule.Id, DateTimeOffset.Now))
+        {
+            HideOverlay();
+            return;
+        }
+
+        ShowOverlay(rule);
+    }
+
+    /// <summary>测试用：跳过前台事件，直接把某个 exe 当作前台目标。</summary>
+    public void SimulatePath(string path)
+    {
+        // 测试模式：固定目标，忽略真实前台变化，否则遮罩会被下一次前台切换关掉。
+        _forcedTarget = true;
+        _current = new ForegroundInfo(IntPtr.Zero, 0, path, Path.GetFileNameWithoutExtension(path), null);
+        Refresh();
+    }
+
+    private void OnForeground(IntPtr hwnd)
+    {
+        if (_forcedTarget)
+            return;
+
+        var info = ProcessResolver.Resolve(hwnd);
+        if (info is null)
+        {
+            _current = null;
+            HideOverlay();
+            return;
+        }
+
+        _current = info;
+        Refresh();
+    }
+
+    private void ShowOverlay(Rule rule)
+    {
+        if (_lockedRule?.Id == rule.Id && _overlays.IsVisible)
+            return;
+
+        _lockedRule = rule;
+        _overlays.Show(rule, _current?.Hwnd ?? IntPtr.Zero);
+        Log.Info($"锁定：{rule.Name}（{rule.Kind}）");
+    }
+
+    private void HideOverlay()
+    {
+        if (_overlays.IsVisible)
+            _overlays.Hide();
+
+        _lockedRule = null;
+    }
+
+    private void OnTick()
+    {
+        if (_overlays.IsVisible)
+            _overlays.ReassertTopmost();
+
+        if (AppState.Instance.IsPaused)
+        {
+            HideOverlay();
+            return;
+        }
+
+        if (_current is not null)
+            Refresh();
+    }
+
+    private void OnPinSubmitted(string pin)
+    {
+        var rule = _lockedRule;
+        if (rule is null)
+            return;
+
+        if (!UnlockService.VerifyForRule(rule, pin, out var error))
+        {
+            _overlays.ShowError(error);
+            return;
+        }
+
+        _engine.GrantGrace(rule.Id, AppState.Instance.Settings.GraceSeconds);
+        HideOverlay();
+        Log.Info($"解锁：{rule.Name}");
+    }
+
+    private void OnPausePinSubmitted(string pin)
+    {
+        if (!UnlockService.VerifyGlobal(pin, out var error))
+        {
+            _overlays.ShowError(error);
+            return;
+        }
+
+        AppState.Instance.Pause(TimeSpan.FromMinutes(15));
+        HideOverlay();
+    }
+
+    private void OnForgotRequested()
+    {
+        var question = AppState.Instance.Settings.SecurityQuestion;
+        if (question is null)
+        {
+            _overlays.ShowError("没有设置密保问题，无法在遮罩内重置。");
+            return;
+        }
+
+        var guard = PinGuard.For("answer");
+        if (UnlockService.CooldownMessage(guard) is { } cooldown)
+        {
+            _overlays.ShowError(cooldown);
+            return;
+        }
+
+        _overlays.ShowResetQuestion(question.Question);
+    }
+
+    private void OnResetAnswerSubmitted(string answer)
+    {
+        if (UnlockService.VerifyAnswer(answer, out var error))
+            _overlays.ShowResetNewPin();
+        else
+            _overlays.ShowResetError(error);
+    }
+
+    private void OnResetPinSubmitted(string first, string second)
+    {
+        if (first != second)
+        {
+            _overlays.ShowResetError("两次输入不一致。");
+            return;
+        }
+
+        var rule = _lockedRule;
+        UnlockService.ResetPin(rule, first);
+
+        if (rule is not null)
+        {
+            PinGuard.For("rule:" + rule.Id).Reset();
+            _engine.GrantGrace(rule.Id, AppState.Instance.Settings.GraceSeconds);
+        }
+
+        Log.Info("PIN 已重置");
+        HideOverlay();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _watcher.Dispose();
+        _tick.Stop();
+        _overlays.Dispose();
+    }
+}

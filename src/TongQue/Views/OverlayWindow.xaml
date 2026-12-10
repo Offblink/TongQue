@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Window
+    x:Class="TongQue.Views.OverlayWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Title="铜雀"
+    mc:Ignorable="d">
+
+    <Grid
+        x:Name="Root"
+        Background="#F2000000"
+        KeyDown="Root_KeyDown"
+        RequestedTheme="Dark">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                Padding="24"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                MaxWidth="560"
+                Spacing="16">
+                <TextBlock
+                    x:Name="ClockText"
+                    HorizontalAlignment="Center"
+                    FontSize="40"
+                    Foreground="White"
+                    Opacity="0.9" />
+                <TextBlock
+                    x:Name="TitleText"
+                    HorizontalAlignment="Center"
+                    FontSize="28"
+                    Foreground="White"
+                    TextWrapping="Wrap"
+                    TextAlignment="Center" />
+                <TextBlock
+                    x:Name="DotsText"
+                    HorizontalAlignment="Center"
+                    FontSize="24"
+                    Foreground="White"
+                    Opacity="0.9" />
+                <PasswordBox
+                    x:Name="PinBox"
+                    Width="280"
+                    MaxLength="8"
+                    HorizontalAlignment="Center"
+                    KeyDown="PinBox_KeyDown"
+                    PasswordChanged="PinBox_PasswordChanged"
+                    PlaceholderText="输入 PIN" />
+                <TextBlock
+                    x:Name="ErrorText"
+                    HorizontalAlignment="Center"
+                    Foreground="#FFFF6B6B"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <Button Click="Pause_Click" Content="暂停 15 分钟" />
+                    <Button Click="Forgot_Click" Content="忘记 PIN" />
+                </StackPanel>
+                <Grid
+                    x:Name="Keypad"
+                    HorizontalAlignment="Center"
+                    ColumnSpacing="8"
+                    RowSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="72" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="56" />
+                        <RowDefinition Height="56" />
+                        <RowDefinition Height="56" />
+                        <RowDefinition Height="56" />
+                    </Grid.RowDefinitions>
+                    <Button Grid.Row="0" Grid.Column="0" Click="Key_Click" Content="1" Tag="1" />
+                    <Button Grid.Row="0" Grid.Column="1" Click="Key_Click" Content="2" Tag="2" />
+                    <Button Grid.Row="0" Grid.Column="2" Click="Key_Click" Content="3" Tag="3" />
+                    <Button Grid.Row="1" Grid.Column="0" Click="Key_Click" Content="4" Tag="4" />
+                    <Button Grid.Row="1" Grid.Column="1" Click="Key_Click" Content="5" Tag="5" />
+                    <Button Grid.Row="1" Grid.Column="2" Click="Key_Click" Content="6" Tag="6" />
+                    <Button Grid.Row="2" Grid.Column="0" Click="Key_Click" Content="7" Tag="7" />
+                    <Button Grid.Row="2" Grid.Column="1" Click="Key_Click" Content="8" Tag="8" />
+                    <Button Grid.Row="2" Grid.Column="2" Click="Key_Click" Content="9" Tag="9" />
+                    <Button Grid.Row="3" Grid.Column="0" Click="Backspace_Click" Content="⌫" />
+                    <Button Grid.Row="3" Grid.Column="1" Click="Key_Click" Content="0" Tag="0" />
+                    <Button Grid.Row="3" Grid.Column="2" Click="Unlock_Click" Content="解锁" />
+                </Grid>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontSize="12"
+                    Foreground="White"
+                    Opacity="0.5"
+                    Text="本工具只遮挡屏幕，程序仍在后台运行"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer
+            x:Name="ResetScroll"
+            Background="#FF141414"
+            Visibility="Collapsed"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                Padding="24"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                MaxWidth="480"
+                Spacing="12">
+                <TextBlock
+                    x:Name="ResetTitle"
+                    FontSize="24"
+                    Foreground="White"
+                    Text="重置 PIN" />
+                <StackPanel x:Name="QuestionPanel" Spacing="12">
+                    <TextBlock
+                        x:Name="QuestionText"
+                        Foreground="White"
+                        TextWrapping="Wrap" />
+                    <TextBox
+                        x:Name="AnswerBox"
+                        MaxLength="64"
+                        PlaceholderText="密保答案" />
+                    <TextBlock
+                        x:Name="AnswerError"
+                        Foreground="#FFFF6B6B"
+                        TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="ResetCancel_Click" Content="取消" />
+                        <Button Click="AnswerNext_Click" Content="下一步" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel
+                    x:Name="NewPinPanel"
+                    Spacing="12"
+                    Visibility="Collapsed">
+                    <PasswordBox x:Name="NewPinBox" Header="新 PIN" MaxLength="8" />
+                    <PasswordBox x:Name="NewPinConfirmBox" Header="再输一次" MaxLength="8" />
+                    <TextBlock
+                        x:Name="NewPinError"
+                        Foreground="#FFFF6B6B"
+                        TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="ResetCancel_Click" Content="取消" />
+                        <Button Click="SaveNewPin_Click" Content="保存并解锁" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

@@ -7,19 +7,6 @@ public sealed record RunningApp(string Name, string Path, int Pid);
 
 public static class RunningApps
 {
-    private static readonly HashSet<string> ShellProcesses = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "explorer.exe",
-        "ShellExperienceHost.exe",
-        "StartMenuExperienceHost.exe",
-        "SearchHost.exe",
-        "LockApp.exe",
-        "LogonUI.exe",
-        "TextInputHost.exe",
-        "dwm.exe",
-        "ApplicationFrameHost.exe",
-    };
-
     /// <summary>枚举有可见顶层窗口的进程，按 exe 路径去重。</summary>
     public static List<RunningApp> List()
     {
@@ -43,8 +30,7 @@ public static class RunningApps
                 if (selfPath is not null && string.Equals(path, selfPath, StringComparison.OrdinalIgnoreCase))
                     return true;
 
-                var fileName = System.IO.Path.GetFileName(path);
-                if (ShellProcesses.Contains(fileName))
+                if (ShellProcesses.IsIgnored(path))
                     return true;
 
                 if (found.ContainsKey(path))
