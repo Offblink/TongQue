@@ -22,6 +22,18 @@ public sealed class OverlayManager : IDisposable
     public bool IsVisible { get; private set; }
     public Views.OverlayWindow? Primary { get; private set; }
 
+    /// <summary>该前台窗口是不是某块遮罩（用来区分「遮罩自己」与铜雀的设置/对话框）。</summary>
+    public bool IsOverlayWindow(IntPtr hwnd)
+    {
+        foreach (var entry in _entries)
+        {
+            if (WinRT.Interop.WindowNative.GetWindowHandle(entry.Window) == hwnd)
+                return true;
+        }
+
+        return false;
+    }
+
     public event Action<string>? PinSubmitted;
     public event Action? ForgotRequested;
     public event Action<string>? ResetAnswerSubmitted;
@@ -90,6 +102,17 @@ public sealed class OverlayManager : IDisposable
         IsVisible = false;
         Primary = null;
         _topmost.Stop();
+    }
+
+    /// <summary>
+    /// 让路给铜雀自己的窗口：先隐藏再销毁全部遮罩窗口。
+    /// 只隐藏不够——WinUI 会在约 100ms 后把隐藏的遮罩重新激活、把前台从设置窗抢走。
+    /// 下一次 Show() 会按显示器重新创建。
+    /// </summary>
+    public void Destroy()
+    {
+        Hide();
+        CloseWindows();
     }
 
     public void ShowError(string message)

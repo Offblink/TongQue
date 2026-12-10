@@ -118,7 +118,28 @@ public sealed class LockController : IDisposable
 
         PruneUnlocked();
 
-        // null = 本进程窗口/外壳/无法解析。只记录，不据此收起遮罩。
+        Win32.GetWindowThreadProcessId(hwnd, out var foregroundPid);
+        if (foregroundPid == (uint)Environment.ProcessId)
+        {
+            // 铜雀自己的窗口：
+            // - 遮罩自己被激活 → 忽略；
+            // - 设置/对话框/托盘菜单拿到前台 → 收起遮罩让路，否则 ReassertFocus 会把键盘
+            //   立刻抢回遮罩，用户在设置页里根本打不进字（搜索框、PIN 对话框都受影响）。
+            if (_overlays.IsVisible && !_overlays.IsOverlayWindow(hwnd))
+            {
+                _current = null;
+                HideOverlay(destroy: true);
+
+                // 隐藏后 Windows 仍把已隐藏的遮罩当前台（GetForegroundWindow 不变），
+                // 必须显式把前台交给触发让路的那个窗口，否则设置页照样收不到键盘。
+                Win32.ForceForeground(hwnd);
+                Log.Info($"前台让路：0x{hwnd:X}");
+            }
+
+            return;
+        }
+
+        // null = 外壳/无法解析。只记录，不据此收起遮罩。
         _current = ProcessResolver.Resolve(hwnd);
         Refresh();
 
@@ -138,10 +159,15 @@ public sealed class LockController : IDisposable
         Log.Info($"锁定：{rule.Name}（{rule.Kind}）");
     }
 
-    private void HideOverlay()
+    private void HideOverlay(bool destroy = false)
     {
         if (_overlays.IsVisible)
-            _overlays.Hide();
+        {
+            if (destroy)
+                _overlays.Destroy();
+            else
+                _overlays.Hide();
+        }
 
         _lockedRule = null;
         _lockedPid = 0;

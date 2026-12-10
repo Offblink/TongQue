@@ -56,6 +56,8 @@ public sealed partial class OverlayWindow : Window
         clock.Tick += (_, _) => UpdateClock();
         clock.Start();
         UpdateClock();
+
+        Closed += (_, _) => clock.Stop();
     }
 
     public void Configure(string appName, bool hasRecovery)

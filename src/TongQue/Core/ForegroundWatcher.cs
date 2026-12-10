@@ -32,7 +32,9 @@ public sealed class ForegroundWatcher : IDisposable
             _callback,
             0,
             0,
-            Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
+            // 不加 SKIPOWNPROCESS：铜雀自己的设置窗口/对话框也必须能看到，
+            // 否则遮罩开着时打开设置，键盘永远抢不回来。自己的遮罩由 LockController 识别并忽略。
+            Win32.WINEVENT_OUTOFCONTEXT);
 
         if (_hook == IntPtr.Zero)
             Log.Error("SetWinEventHook 失败，仅使用轮询。");
@@ -56,12 +58,7 @@ public sealed class ForegroundWatcher : IDisposable
         if (hwnd == IntPtr.Zero)
             return;
 
-        // 遮罩自己成为前台时必须跳过，否则会被当成“无目标”而关掉遮罩，
-        // 形成 点击 → 闪一下 → 重新锁 的循环。
-        Win32.GetWindowThreadProcessId(hwnd, out var pid);
-        if (pid == (uint)Environment.ProcessId)
-            return;
-
+        // 本进程的窗口也要上报（设置窗/遮罩切换），由 LockController 决定是忽略遮罩还是让路。
         Raise(hwnd);
     }
 
