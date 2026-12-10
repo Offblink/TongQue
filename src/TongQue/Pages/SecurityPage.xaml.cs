@@ -18,7 +18,7 @@ public sealed partial class SecurityPage : Page
         var settings = AppState.Instance.Settings;
         PinStatusText.Text = settings.Pin is null
             ? "尚未设置 PIN。"
-            : $"{settings.PinLength} 位数字，以 PBKDF2-SHA256（200,000 次）哈希保存。";
+            : "6 位数字或英文字母，以 PBKDF2-SHA256（200,000 次）哈希保存。";
 
         QuestionText.Text = settings.SecurityQuestion is null
             ? "尚未设置密保问题。"

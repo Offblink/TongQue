@@ -113,7 +113,7 @@ public sealed partial class OnboardingWindow : Window
             {
                 var pin = PinBox.Password;
                 if (!IsValidPin(pin))
-                    return "PIN 需为 4–8 位数字。";
+                    return "PIN 需为 6 位数字或英文字母。";
 
                 if (pin != PinConfirmBox.Password)
                     return "两次输入的 PIN 不一致。";
@@ -229,5 +229,5 @@ public sealed partial class OnboardingWindow : Window
     }
 
     private static bool IsValidPin(string pin) =>
-        pin.Length is >= 4 and <= 8 && pin.All(char.IsAsciiDigit);
+        pin.Length == 6 && pin.All(char.IsAsciiLetterOrDigit);
 }

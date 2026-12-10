@@ -1,15 +1,19 @@
+using System.Numerics;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace TongQue.Views;
 
 public sealed partial class OverlayWindow : Window
 {
-    private int _expectedLength = 6;
+    private const int PinLength = 6;
+    private bool _errorColored;
 
     public event Action<string>? PinSubmitted;
-    public event Action<string>? PausePinSubmitted;
     public event Action? ForgotRequested;
     public event Action<string>? ResetAnswerSubmitted;
     public event Action<string, string>? ResetPinSubmitted;
@@ -41,6 +45,12 @@ public sealed partial class OverlayWindow : Window
                 args.Cancel = true;
         };
 
+        Activated += (_, _) =>
+        {
+            if (ResetScroll.Visibility == Visibility.Collapsed)
+                FocusPin();
+        };
+
         var clock = DispatcherQueue.CreateTimer();
         clock.Interval = TimeSpan.FromSeconds(1);
         clock.Tick += (_, _) => UpdateClock();
@@ -48,21 +58,68 @@ public sealed partial class OverlayWindow : Window
         UpdateClock();
     }
 
-    public void Configure(string appName, int expectedLength, bool hasRecovery)
+    public void Configure(string appName, bool hasRecovery)
     {
-        _expectedLength = Math.Clamp(expectedLength, 4, 8);
         RecoveryLink.Visibility = hasRecovery ? Visibility.Visible : Visibility.Collapsed;
         TitleText.Text = $"{appName} 已被锁定";
         ClearInput();
         BackToPin();
     }
 
-    public void FocusPin() => PinBox.Focus(FocusState.Programmatic);
+    public void FocusPin()
+    {
+        PinBox.Focus(FocusState.Programmatic);
+        DispatcherQueue.TryEnqueue(() => PinBox.Focus(FocusState.Programmatic));
+    }
 
     public void ShowError(string message)
     {
         ErrorText.Text = message;
-        PinBox.Password = "";
+        PlayErrorEffect();
+
+        // 错误可能发生在 PasswordChanged 内部，同一次事件里清空会被 PasswordBox 忽略。
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            PinBox.Password = "";
+            UpdateDots();
+            FocusPin();
+        });
+    }
+
+    private void PlayErrorEffect()
+    {
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(DotsText);
+            var compositor = visual.Compositor;
+            var animation = compositor.CreateVector3KeyFrameAnimation();
+            animation.Duration = TimeSpan.FromMilliseconds(380);
+            animation.InsertKeyFrame(0f, Vector3.Zero);
+            animation.InsertKeyFrame(0.2f, new Vector3(12, 0, 0));
+            animation.InsertKeyFrame(0.4f, new Vector3(-12, 0, 0));
+            animation.InsertKeyFrame(0.6f, new Vector3(9, 0, 0));
+            animation.InsertKeyFrame(0.8f, new Vector3(-9, 0, 0));
+            animation.InsertKeyFrame(1f, Vector3.Zero);
+            visual.StartAnimation("Offset", animation);
+        }
+        catch
+        {
+            // 动画失败不影响解锁流程。
+        }
+
+        DotsText.Foreground = new SolidColorBrush(Colors.OrangeRed);
+        _errorColored = true;
+        _ = RestoreColorsAsync();
+    }
+
+    private async Task RestoreColorsAsync()
+    {
+        await Task.Delay(700);
+        if (!_errorColored)
+            return;
+
+        _errorColored = false;
+        DotsText.Foreground = new SolidColorBrush(Colors.White);
     }
 
     public void ShowResetQuestion(string question)
@@ -140,14 +197,19 @@ public sealed partial class OverlayWindow : Window
 
     private void UpdateDots()
     {
-        var filled = Math.Min(PinBox.Password.Length, _expectedLength);
-        var empty = Math.Max(0, _expectedLength - filled);
+        var filled = Math.Min(PinBox.Password.Length, PinLength);
+        var empty = Math.Max(0, PinLength - filled);
         DotsText.Text = string.Join(
             ' ',
             Enumerable.Repeat("●", filled).Concat(Enumerable.Repeat("○", empty)));
     }
 
-    private void PinBox_PasswordChanged(object sender, RoutedEventArgs e) => UpdateDots();
+    private void PinBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateDots();
+        if (PinBox.Password.Length == PinLength)
+            SubmitPin();
+    }
 
     private void PinBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -167,27 +229,14 @@ public sealed partial class OverlayWindow : Window
     private void SubmitPin()
     {
         var pin = PinBox.Password;
-        if (string.IsNullOrEmpty(pin))
+        if (pin.Length != PinLength)
         {
-            ErrorText.Text = "请输入 PIN。";
+            ErrorText.Text = $"请输入完整 {PinLength} 位 PIN。";
+            FocusPin();
             return;
         }
 
         PinSubmitted?.Invoke(pin);
-    }
-
-    private void Unlock_Click(object sender, RoutedEventArgs e) => SubmitPin();
-
-    private void Pause_Click(object sender, RoutedEventArgs e)
-    {
-        var pin = PinBox.Password;
-        if (string.IsNullOrEmpty(pin))
-        {
-            ErrorText.Text = "先在输入框里输入 PIN，再点暂停。";
-            return;
-        }
-
-        PausePinSubmitted?.Invoke(pin);
     }
 
     private void Forgot_Click(object sender, RoutedEventArgs e) => ForgotRequested?.Invoke();
@@ -214,9 +263,9 @@ public sealed partial class OverlayWindow : Window
     private void SaveNewPin_Click(object sender, RoutedEventArgs e)
     {
         var pin = NewPinBox.Password;
-        if (pin.Length is < 4 or > 8 || !pin.All(char.IsAsciiDigit))
+        if (pin.Length != 6 || !pin.All(char.IsAsciiLetterOrDigit))
         {
-            NewPinError.Text = "PIN 需为 4–8 位数字。";
+            NewPinError.Text = "PIN 需为 6 位数字或英文字母。";
             return;
         }
 

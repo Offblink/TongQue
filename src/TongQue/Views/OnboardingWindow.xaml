@@ -42,12 +42,12 @@
                     TextWrapping="Wrap" />
                 <PasswordBox
                     x:Name="PinBox"
-                    Header="PIN"
-                    MaxLength="8" />
+                    Header="PIN（6 位数字或英文字母）"
+                    MaxLength="6" />
                 <PasswordBox
                     x:Name="PinConfirmBox"
                     Header="再输一次"
-                    MaxLength="8" />
+                    MaxLength="6" />
             </StackPanel>
 
             <StackPanel

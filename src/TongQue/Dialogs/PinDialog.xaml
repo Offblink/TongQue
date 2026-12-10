@@ -9,11 +9,11 @@
 
     <StackPanel MinWidth="320" Spacing="12">
         <TextBlock x:Name="PromptText" TextWrapping="Wrap" />
-        <PasswordBox x:Name="FirstBox" Header="PIN" MaxLength="8" />
+        <PasswordBox x:Name="FirstBox" Header="PIN" MaxLength="6" />
         <PasswordBox
             x:Name="SecondBox"
             Header="再输一次"
-            MaxLength="8"
+            MaxLength="6"
             Visibility="Collapsed" />
         <TextBlock
             x:Name="HintText"

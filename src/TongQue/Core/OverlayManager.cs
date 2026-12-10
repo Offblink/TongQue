@@ -23,7 +23,6 @@ public sealed class OverlayManager : IDisposable
     public Views.OverlayWindow? Primary { get; private set; }
 
     public event Action<string>? PinSubmitted;
-    public event Action<string>? PausePinSubmitted;
     public event Action? ForgotRequested;
     public event Action<string>? ResetAnswerSubmitted;
     public event Action<string, string>? ResetPinSubmitted;
@@ -61,13 +60,12 @@ public sealed class OverlayManager : IDisposable
             ? Win32.MonitorFromWindow(targetHwnd, Win32.MONITOR_DEFAULTTONEAREST)
             : IntPtr.Zero;
 
-        var pinLength = AppState.Instance.Settings.PinLength;
         Primary = null;
 
         var index = 0;
         foreach (var entry in _entries)
         {
-            entry.Window.Configure(rule.Name, pinLength, hasRecovery);
+            entry.Window.Configure(rule.Name, hasRecovery);
             var isPrimary = targetMonitor != IntPtr.Zero
                 ? entry.MonitorHandle == targetMonitor
                 : entry.IsPrimaryMonitor;
@@ -195,7 +193,6 @@ public sealed class OverlayManager : IDisposable
         {
             var window = new Views.OverlayWindow();
             window.PinSubmitted += pin => PinSubmitted?.Invoke(pin);
-            window.PausePinSubmitted += pin => PausePinSubmitted?.Invoke(pin);
             window.ForgotRequested += () => ForgotRequested?.Invoke();
             window.ResetAnswerSubmitted += answer => ResetAnswerSubmitted?.Invoke(answer);
             window.ResetPinSubmitted += (first, second) => ResetPinSubmitted?.Invoke(first, second);

@@ -54,7 +54,7 @@ public sealed partial class PinDialog : ContentDialog
 
         dialog.PromptText.Text = prompt;
         dialog.SecondBox.Visibility = Visibility.Visible;
-        dialog.HintText.Text = "4–8 位数字。";
+        dialog.HintText.Text = "6 位数字或英文字母。";
         dialog.HintText.Visibility = Visibility.Visible;
         return dialog;
     }
@@ -116,5 +116,5 @@ public sealed partial class PinDialog : ContentDialog
     }
 
     private static bool IsValidPin(string pin) =>
-        pin.Length is >= 4 and <= 8 && pin.All(char.IsAsciiDigit);
+        pin.Length == 6 && pin.All(char.IsAsciiLetterOrDigit);
 }

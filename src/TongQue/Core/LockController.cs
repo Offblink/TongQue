@@ -29,7 +29,6 @@ public sealed class LockController : IDisposable
         _tick.Tick += (_, _) => OnTick();
 
         _overlays.PinSubmitted += OnPinSubmitted;
-        _overlays.PausePinSubmitted += OnPausePinSubmitted;
         _overlays.ForgotRequested += OnForgotRequested;
         _overlays.ResetAnswerSubmitted += OnResetAnswerSubmitted;
         _overlays.ResetPinSubmitted += OnResetPinSubmitted;
@@ -159,18 +158,6 @@ public sealed class LockController : IDisposable
         _engine.GrantGrace(rule.Id, AppState.Instance.Settings.GraceSeconds);
         HideOverlay();
         Log.Info($"解锁：{rule.Name}");
-    }
-
-    private void OnPausePinSubmitted(string pin)
-    {
-        if (!UnlockService.VerifyGlobal(pin, out var error))
-        {
-            _overlays.ShowError(error);
-            return;
-        }
-
-        AppState.Instance.Pause(TimeSpan.FromMinutes(15));
-        HideOverlay();
     }
 
     private void OnForgotRequested()
