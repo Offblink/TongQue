@@ -40,7 +40,6 @@ public sealed class AppSettings
     public SecurityQuestion? SecurityQuestion { get; set; }
     public PinRecord? Recovery { get; set; }
     public List<Rule> Rules { get; set; } = new();
-    public int GraceSeconds { get; set; } = 60;
     public DateTimeOffset? PausedUntil { get; set; }
     public int PinLength { get; set; } = 6;
     public bool Autostart { get; set; }

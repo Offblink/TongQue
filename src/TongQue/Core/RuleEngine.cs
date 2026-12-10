@@ -1,10 +1,8 @@
 namespace TongQue.Core;
 
-/// <summary>纯匹配逻辑：路径 / AUMID、启用状态、宽限。</summary>
+/// <summary>纯匹配逻辑：路径 / AUMID、启用状态。</summary>
 public sealed class RuleEngine
 {
-    private readonly Dictionary<string, DateTimeOffset> _grace = new(StringComparer.Ordinal);
-
     public Rule? Match(ForegroundInfo info, IEnumerable<Rule> rules)
     {
         foreach (var rule in rules)
@@ -35,24 +33,6 @@ public sealed class RuleEngine
         var familyName = bang > 0 ? aumid[..bang] : aumid;
         return string.Equals(ruleMatch, familyName, StringComparison.OrdinalIgnoreCase);
     }
-
-    public void GrantGrace(string ruleId, int seconds)
-    {
-        if (seconds <= 0)
-        {
-            _grace.Remove(ruleId);
-            return;
-        }
-
-        _grace[ruleId] = DateTimeOffset.Now.AddSeconds(seconds);
-    }
-
-    public bool InGrace(string ruleId, DateTimeOffset now) =>
-        _grace.TryGetValue(ruleId, out var until) && until > now;
-
-    public void ClearGrace(string ruleId) => _grace.Remove(ruleId);
-
-    public void ClearAll() => _grace.Clear();
 
     private static string NormalizePath(string path)
     {

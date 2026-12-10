@@ -141,9 +141,11 @@ public sealed class OverlayManager : IDisposable
             return;
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Primary);
-        if (Win32.GetForegroundWindow() != hwnd)
-            Win32.ForceForeground(hwnd);
+        if (Win32.GetForegroundWindow() == hwnd)
+            return;
 
+        // 只有真的被抢走时才重抢；每秒无条件 FocusPin 会把重置页输入框的焦点也抢走。
+        Win32.ForceForeground(hwnd);
         Primary.FocusPin();
     }
 

@@ -68,6 +68,10 @@ public sealed partial class OverlayWindow : Window
 
     public void FocusPin()
     {
+        // 重置面板显示时不能抢焦点：AnswerBox / RecoveryBox / NewPinBox 正在接收输入。
+        if (ResetScroll.Visibility != Visibility.Collapsed)
+            return;
+
         PinBox.Focus(FocusState.Programmatic);
 
         // 窗口刚显示时 XAML 焦点可能还没准备好；分批重试。

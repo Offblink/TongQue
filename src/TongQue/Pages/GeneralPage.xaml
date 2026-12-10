@@ -18,20 +18,11 @@
                 CornerRadius="8"
                 Padding="16">
                 <StackPanel Spacing="10">
-                    <TextBlock FontWeight="SemiBold" Text="宽限期" />
+                    <TextBlock FontWeight="SemiBold" Text="解锁规则" />
                     <TextBlock
                         Opacity="0.7"
-                        Text="解锁后只要还停在被锁程序里就不再遮罩；离开它超过这段时间再切回，才会重新锁。"
+                        Text="解锁一次即可一直使用该程序，直到它的窗口关闭或进程退出；再次打开会重新上锁。"
                         TextWrapping="Wrap" />
-                    <Slider
-                        x:Name="GraceSlider"
-                        Width="360"
-                        HorizontalAlignment="Left"
-                        Maximum="300"
-                        Minimum="0"
-                        StepFrequency="5"
-                        ValueChanged="GraceSlider_ValueChanged" />
-                    <TextBlock x:Name="GraceText" Opacity="0.7" />
                 </StackPanel>
             </Border>
 

@@ -45,7 +45,7 @@
 | 规则（rule） | 一条“要锁的对象”，类型为 exe 或 packaged |
 | 命中（hit） | 前台窗口所属进程与某条启用规则匹配 |
 | 遮罩（overlay） | 覆盖整个显示器的置顶窗口 |
-| 宽限（grace） | 离开被锁程序后一段时间内不重复锁同一规则；期间仍停在该程序里则顺延 |
+| 解锁会话（unlock session） | 解锁后绑定该进程：只要进程还活着且有可见窗口就不再遮罩；窗口关闭或进程退出后作废 |
 | 暂停（pause） | 全局临时停止锁定 |
 | 密保问题 | 首次设置时选择/自定义的问题，用于忘记 PIN 时重置 |
 | 独立 PIN | 单条规则自己的 PIN；设置后主 PIN 不能解锁该规则 |
@@ -97,7 +97,7 @@
 | `AppHost` | 启动顺序、单实例、异常兜底、日志 | `AppInstance`/命名互斥体；`UnhandledException` 记录后退出 |
 | `ForegroundWatcher` | 监听前台变化 | `SetWinEventHook(EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT\|WINEVENT_SKIPOWNPROCESS)` + 500ms 轮询兜底 |
 | `ProcessResolver` | hwnd → pid → 身份 | `GetWindowThreadProcessId` + `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `QueryFullProcessImageName` |
-| `RuleEngine` | 匹配、宽限、暂停、去抖 | 纯函数，可单测；规则路径大小写不敏感、去长路径前缀 |
+| `RuleEngine` | 匹配、暂停、去抖 | 纯函数，可单测；规则路径大小写不敏感、去长路径前缀 |
 | `OverlayManager` | 每个显示器一层遮罩、显隐、置顶 | WinUI `Window` + `AppWindow`；`DisplayArea` 取边界 |
 | `UnlockService` | PIN/密保答案校验、错误计数、冷却、重置 | `Rfc2898DeriveBytes`（PBKDF2-SHA256） |
 | `SettingsStore` | 读写配置、原子替换、迁移 | `%LOCALAPPDATA%\TongQue\settings.json` |
@@ -121,7 +121,7 @@
 | FR-03 | 规则管理：添加 exe、从运行中列表添加、启用/禁用、删除 | 重复添加有行内提示；关闭（禁用）与删除都需 PIN，删除再二次确认 |
 | FR-04 | 前台检测 | 切换到命中规则的窗口后，遮罩在 P95 ≤150ms 内出现 |
 | FR-05 | 遮罩显示 | 覆盖所有显示器（含任务栏区域）；Esc/Alt+F4 无效 |
-| FR-06 | 解锁 | PIN 正确后遮罩 ≤200ms 消失；进入该规则的宽限期（程序仍是前台时顺延，不会在使用中被重新遮罩） |
+| FR-06 | 解锁 | PIN 正确后遮罩 ≤200ms 消失；本次打开期间（同一进程、窗口仍存在）不再遮罩；窗口关闭/进程退出后再打开重新上锁 |
 | FR-07 | 错误与冷却 | PIN：5 次 → 30 秒，再 5 次 → 5 分钟；密保答案单独计数：5 次 → 5 分钟 |
 | FR-08 | 暂停 | 托盘暂停需 PIN；到期自动恢复；重启后清除“直到重启” |
 | FR-09 | 退出保护 | 托盘退出需 PIN；关闭设置窗口不退出 |
@@ -161,7 +161,7 @@
 
 - exe：规范化后的完整路径，`OrdinalIgnoreCase` 比较；不接受只写文件名。
 - packaged：`PackageFamilyName` 或 AUMID 精确匹配。
-- 宽限：解锁成功后 `graceUntil[ruleId] = now + graceSeconds`；命中规则仍在宽限期内时顺延为 `now + graceSeconds`（计「离开」时长：使用者一直停留在程序里不会被重新遮罩）；只影响该规则。
+- 解锁会话：解锁成功后记录 `unlockedPid[ruleId] = 目标 pid`；前台事件时若规则命中且 pid 相同、进程仍存活、仍有可见顶层窗口，则放行。进程退出或窗口全关时作废（切走再切回不算关）。不按时间重锁。
 - 暂停：`pausedUntil` 为全局；命中直接放行。
 - 去抖：同一进程 200ms 内只触发一次遮罩。
 - 遮罩显示期间：
@@ -239,7 +239,6 @@
       "enabled": true
     }
   ],
-  "graceSeconds": 60,
   "pausedUntil": null,
   "pinLength": 6,
   "autostart": true,
@@ -334,7 +333,7 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 
 ### 13.1 单元
 
-- `RuleEngine`：路径规范化、大小写、重复规则、暂停/宽限优先级。
+- `RuleEngine`：路径规范化、大小写、重复规则、暂停优先级。
 - `PinHasher`：固定向量、错误 PIN、迭代参数。
 - `AnswerNormalizer`：首尾空格、连续空白、英文大小写、全角字符转半角。
 - 预设 1：`9/4`、`2.25`、`９／４` 均通过；错误答案拒绝。
@@ -343,7 +342,7 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 ### 13.2 集成
 
 - 启动一个靶子进程（`notepad.exe` 或专用 stub），切前台，断言遮罩窗口存在（UIA 或 `PrintWindow` 截图）。
-- 输入 PIN → 断言遮罩隐藏、宽限期内不再出现；保持前台超过宽限期也不出现；离开超过宽限期再切回则出现。
+- 输入 PIN → 断言遮罩隐藏；停留 30 秒、切走再切回同一窗口都不再出现；关闭目标窗口（进程仍存活）后重新显示窗口则出现；目标进程退出后再启动则出现。
 - 连续错误 → 断言冷却倒计时。
 - 忘记 PIN：答对 → 新 PIN → 直接解锁；答错 5 次 → 冷却；无问题配置 → 只显示恢复码。
 - 独立 PIN：给规则 A 设独立 PIN，主 PIN 解锁失败；规则 B 仍用主 PIN；重置只影响 A。
@@ -374,7 +373,7 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 |---|---|---|
 | M0 工具链 spike（0.5 天） | unpackaged + self-contained 的 WinUI 3 空壳，能提权启动 | `dotnet publish` 产物可运行；窗口显示 |
 | M1 骨架 + 规则/独立 PIN（1.5 天） | 单实例、配置（含 `rules[].pin`）、全局 PIN、密保问题、最小规则管理（添加/删除/启停）、独立 PIN 设置、托盘 spike | 添加两条规则（其中一条独立 PIN），重启后仍生效；能改/清除独立 PIN；托盘菜单可用 |
-| M2 核心闭环（1–2 天） | 前台监听 + 遮罩 + 按规则选择 PIN 解锁 + 宽限 | 独立 PIN 规则：主 PIN 失败、自身 PIN 成功；普通规则：主 PIN 成功 |
+| M2 核心闭环（1–2 天） | 前台监听 + 遮罩 + 按规则选择 PIN 解锁 + 解锁会话 | 独立 PIN 规则：主 PIN 失败、自身 PIN 成功；普通规则：主 PIN 成功 |
 | M3 完整设置（1 天） | 搜索、商店应用、重置流程、暂停、退出保护、自启 | FR-01…FR-15 全部可演示 |
 | M4 收尾（0.5 天） | 日志、异常态、打包、验收清单 | 发布包可运行；设计验收清单全过 |
 

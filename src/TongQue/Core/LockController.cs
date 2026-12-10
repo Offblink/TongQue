@@ -3,7 +3,13 @@ using Microsoft.UI.Dispatching;
 
 namespace TongQue.Core;
 
-/// <summary>前台 → 规则 → 遮罩 → 解锁/宽限/暂停 的编排。</summary>
+/// <summary>前台 → 规则 → 遮罩 → 解锁/暂停 的编排。</summary>
+/// <remarks>
+/// 语义：锁只在「被锁程序的窗口出现在前台」时触发一次。解锁后，只要这个程序（同一进程、
+/// 仍有可见窗口）还开着就不再遮罩；窗口关掉或进程退出，解锁会话作废，下次打开重新上锁。
+/// 不按时间重锁：遮罩是否收起只由用户动作（解锁/暂停/退出程序）或目标进程结束决定，
+/// 锁定期间前台被通知、输入法、外壳或本程序自己的窗口抢走都不会让遮罩闪一下。
+/// </remarks>
 public sealed class LockController : IDisposable
 {
     private readonly ForegroundWatcher _watcher;
@@ -11,12 +17,16 @@ public sealed class LockController : IDisposable
     private readonly RuleEngine _engine = new();
     private readonly DispatcherQueueTimer _tick;
 
+    /// <summary>ruleId → 已解锁的进程。进程退出或不再有可见顶层窗口时作废。</summary>
+    private readonly Dictionary<string, int> _unlockedPids = new(StringComparer.Ordinal);
+
     private ForegroundInfo? _current;
     private bool _forcedTarget;
     private string? _closingRuleId;
     private DateTimeOffset _closingUntil;
     private int _closingPid;
     private Rule? _lockedRule;
+    private int _lockedPid;
     private bool _disposed;
 
     public LockController(DispatcherQueue queue)
@@ -53,6 +63,7 @@ public sealed class LockController : IDisposable
         if (AppState.Instance.IsPaused)
         {
             _closingRuleId = null;
+            _unlockedPids.Clear();
             HideOverlay();
             return;
         }
@@ -60,30 +71,28 @@ public sealed class LockController : IDisposable
         if (ClosingActive())
             return;
 
-        if (_current is null)
+        if (_overlays.IsVisible)
         {
-            HideOverlay();
+            // 锁定态：前台怎么变都不收起遮罩（否则通知/输入法/外壳一抢前台就闪一下重锁）。
+            // 只有目标进程真的没了才撤。
+            if (_lockedPid > 0 && ProcessGone(_lockedPid))
+            {
+                _current = null;
+                HideOverlay();
+            }
+
             return;
         }
+
+        if (_current is null)
+            return;
 
         var rule = _engine.Match(_current, AppState.Instance.Settings.Rules);
         if (rule is null)
-        {
-            HideOverlay();
             return;
-        }
 
-        if (_engine.InGrace(rule.Id, DateTimeOffset.Now))
-        {
-            // 宽限计的是「离开被锁程序」的时长，不是「解锁后」的时长。
-            // 它仍在（或持续回到）前台就顺延，否则一直待在微信这类长会话程序里，
-            // 会在解锁 N 秒后被重新盖住。
-            if (!_overlays.IsVisible)
-                _engine.GrantGrace(rule.Id, AppState.Instance.Settings.GraceSeconds);
-
-            HideOverlay();
+        if (IsUnlocked(rule, _current))
             return;
-        }
 
         ShowOverlay(rule);
     }
@@ -107,16 +116,15 @@ public sealed class LockController : IDisposable
         if (_forcedTarget)
             return;
 
-        var info = ProcessResolver.Resolve(hwnd);
-        if (info is null)
-        {
-            _current = null;
-            HideOverlay();
-            return;
-        }
+        PruneUnlocked();
 
-        _current = info;
+        // null = 本进程窗口/外壳/无法解析。只记录，不据此收起遮罩。
+        _current = ProcessResolver.Resolve(hwnd);
         Refresh();
+
+        // 遮罩开着却被别的窗口抢走前台时，立刻抢回来，免得按键落到被锁程序里。
+        if (_overlays.IsVisible)
+            _overlays.ReassertFocus();
     }
 
     private void ShowOverlay(Rule rule)
@@ -125,6 +133,7 @@ public sealed class LockController : IDisposable
             return;
 
         _lockedRule = rule;
+        _lockedPid = _current?.Pid ?? 0;
         _overlays.Show(rule, AppState.Instance.Settings.Recovery is not null, _current?.Hwnd ?? IntPtr.Zero);
         Log.Info($"锁定：{rule.Name}（{rule.Kind}）");
     }
@@ -135,6 +144,70 @@ public sealed class LockController : IDisposable
             _overlays.Hide();
 
         _lockedRule = null;
+        _lockedPid = 0;
+    }
+
+    private bool IsUnlocked(Rule rule, ForegroundInfo info)
+    {
+        if (!_unlockedPids.TryGetValue(rule.Id, out var pid))
+            return false;
+
+        // --lock-test 模拟目标（无真实 pid）：本次进程内一直算已解锁。
+        if (pid <= 0)
+            return true;
+
+        // 换了个进程 = 程序被重新打开，重新上锁。
+        if (info.Pid > 0 && info.Pid != pid)
+            return false;
+
+        if (ProcessGone(pid) || !HasVisibleTopLevelWindow(pid))
+        {
+            _unlockedPids.Remove(rule.Id);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>解锁会话在「进程退出」或「窗口全关」时作废（切走再切回不算关）。</summary>
+    private void PruneUnlocked()
+    {
+        if (_unlockedPids.Count == 0)
+            return;
+
+        List<string>? drop = null;
+        foreach (var (ruleId, pid) in _unlockedPids)
+        {
+            if (pid <= 0)
+                continue;
+
+            if (ProcessGone(pid) || !HasVisibleTopLevelWindow(pid))
+                (drop ??= new List<string>()).Add(ruleId);
+        }
+
+        if (drop is null)
+            return;
+
+        foreach (var ruleId in drop)
+            _unlockedPids.Remove(ruleId);
+    }
+
+    private static bool HasVisibleTopLevelWindow(int pid)
+    {
+        var found = false;
+        Win32.EnumWindows(
+            (hwnd, _) =>
+            {
+                Win32.GetWindowThreadProcessId(hwnd, out var windowPid);
+                if (windowPid != (uint)pid || !Win32.IsWindowVisible(hwnd))
+                    return true;
+
+                found = true;
+                return false;
+            },
+            IntPtr.Zero);
+
+        return found;
     }
 
     private void OnTick()
@@ -168,9 +241,15 @@ public sealed class LockController : IDisposable
             return;
         }
 
-        _engine.GrantGrace(rule.Id, AppState.Instance.Settings.GraceSeconds);
+        BeginUnlocked(rule);
         HideOverlay();
         Log.Info($"解锁：{rule.Name}");
+    }
+
+    private void BeginUnlocked(Rule rule)
+    {
+        var pid = _lockedPid > 0 ? _lockedPid : _current?.Pid ?? 0;
+        _unlockedPids[rule.Id] = pid;
     }
 
     private void OnForgotRequested()
@@ -195,16 +274,20 @@ public sealed class LockController : IDisposable
     private void OnExitRequested()
     {
         var rule = _lockedRule;
-        var info = _current;
-        if (rule is null || info is null)
+        if (rule is null)
             return;
 
+        var pid = _lockedPid;
+
         // 给目标进程的所有顶层窗口发 WM_CLOSE（不是强杀，允许应用弹保存框）。
-        if (info.Pid > 0)
-            CloseProcessWindows(info.Pid);
+        if (pid > 0)
+            CloseProcessWindows(pid);
+
+        // 退出后重新打开必须重新上锁。
+        _unlockedPids.Remove(rule.Id);
 
         _closingRuleId = rule.Id;
-        _closingPid = info.Pid;
+        _closingPid = pid;
         _closingUntil = DateTimeOffset.Now.AddSeconds(10);
         Log.Info($"请求退出被锁程序：{rule.Name}");
         HideOverlay();
@@ -308,7 +391,7 @@ public sealed class LockController : IDisposable
         if (rule is not null)
         {
             PinGuard.For("rule:" + rule.Id).Reset();
-            _engine.GrantGrace(rule.Id, AppState.Instance.Settings.GraceSeconds);
+            BeginUnlocked(rule);
         }
 
         Log.Info("PIN 已重置");

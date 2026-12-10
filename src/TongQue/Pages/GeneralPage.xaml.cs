@@ -3,7 +3,6 @@ using System.Security.Principal;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using TongQue.Core;
 
 namespace TongQue.Pages;
@@ -11,7 +10,6 @@ namespace TongQue.Pages;
 public sealed partial class GeneralPage : Page
 {
     private readonly DispatcherQueueTimer _timer;
-    private bool _loading;
     private bool _autostartLoading;
 
     public GeneralPage()
@@ -24,15 +22,11 @@ public sealed partial class GeneralPage : Page
 
         Loaded += (_, _) =>
         {
-            _loading = true;
-            GraceSlider.Value = AppState.Instance.Settings.GraceSeconds;
-            GraceText.Text = $"{AppState.Instance.Settings.GraceSeconds} 秒";
             VersionText.Text = $"铜雀 {Version}";
             PathsText.Text = $"{SettingsStore.DataDir}";
             ElevationText.Text = IsElevated()
                 ? "已以管理员身份运行，可以管理以管理员身份启动的程序。"
                 : "受限模式：未以管理员身份运行，无法识别以管理员身份启动的程序。";
-            _loading = false;
 
             SetAutostartSwitch(AutostartManager.IsInstalled());
             UpdateAutostartStatus();
@@ -138,17 +132,6 @@ public sealed partial class GeneralPage : Page
             ? want ? "已开启。" : "已关闭。"
             : "任务未更新（可能取消了管理员确认）。";
         AutostartSwitch.IsEnabled = true;
-    }
-
-    private void GraceSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (_loading)
-            return;
-
-        var seconds = (int)Math.Round(e.NewValue);
-        AppState.Instance.Settings.GraceSeconds = seconds;
-        GraceText.Text = $"{seconds} 秒";
-        AppState.Instance.SaveInBackground();
     }
 
     private void Resume_Click(object sender, RoutedEventArgs e)
