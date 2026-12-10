@@ -16,7 +16,7 @@ public sealed partial class OverlayWindow : Window
     public event Action? ResetCancelled;
     public event Action? RecoveryRequested;
     public event Action<string>? RecoverySubmitted;
-    public event Action<string>? ExitRequested;
+    public event Action? ExitRequested;
 
     public bool AllowClose { get; set; }
 
@@ -192,18 +192,7 @@ public sealed partial class OverlayWindow : Window
 
     private void Forgot_Click(object sender, RoutedEventArgs e) => ForgotRequested?.Invoke();
 
-    private void Exit_Click(object sender, RoutedEventArgs e)
-    {
-        var pin = PinBox.Password;
-        if (string.IsNullOrEmpty(pin))
-        {
-            ErrorText.Text = "先在键盘上输入 PIN，再点退出。";
-            FocusPin();
-            return;
-        }
-
-        ExitRequested?.Invoke(pin);
-    }
+    private void Exit_Click(object sender, RoutedEventArgs e) => ExitRequested?.Invoke();
 
     private void Root_PointerPressed(object sender, PointerRoutedEventArgs e)
     {

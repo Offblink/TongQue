@@ -74,7 +74,11 @@ public partial class App : Application
         var lockTest = GetArgValue("--lock-test");
         Log.Info($"--lock-test 参数：{lockTest ?? "<null>"}");
         if (lockTest is not null)
-            Lock.SimulatePath(lockTest);
+        {
+            var pidText = GetArgValue("--lock-test-pid");
+            var pid = int.TryParse(pidText, out var parsed) ? parsed : 0;
+            Lock.SimulatePath(lockTest, pid);
+        }
 
         if (AppState.Instance.Settings.Pin is null)
             ShowOnboarding();
@@ -202,16 +206,6 @@ public partial class App : Application
             return;
 
         AppState.Instance.Pause(duration);
-    }
-
-    /// <summary>解锁遮罩后退出（调用方已校验 PIN）。</summary>
-    public void ExitFromLock()
-    {
-        Lock?.Dispose();
-        Lock = null;
-        Tray?.Dispose();
-        Tray = null;
-        Exit();
     }
 
     private async Task ExitAsync()

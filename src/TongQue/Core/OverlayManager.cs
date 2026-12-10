@@ -30,7 +30,7 @@ public sealed class OverlayManager : IDisposable
     public event Action? ResetCancelled;
     public event Action? RecoveryRequested;
     public event Action<string>? RecoverySubmitted;
-    public event Action<string>? ExitRequested;
+    public event Action? ExitRequested;
 
     public OverlayManager()
     {
@@ -202,7 +202,7 @@ public sealed class OverlayManager : IDisposable
             window.ResetCancelled += () => ResetCancelled?.Invoke();
             window.RecoveryRequested += () => RecoveryRequested?.Invoke();
             window.RecoverySubmitted += code => RecoverySubmitted?.Invoke(code);
-            window.ExitRequested += pin => ExitRequested?.Invoke(pin);
+            window.ExitRequested += () => ExitRequested?.Invoke();
 
             _entries.Add(new Entry
             {

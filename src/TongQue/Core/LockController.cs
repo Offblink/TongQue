@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.UI.Dispatching;
 
 namespace TongQue.Core;
@@ -12,6 +13,9 @@ public sealed class LockController : IDisposable
 
     private ForegroundInfo? _current;
     private bool _forcedTarget;
+    private string? _closingRuleId;
+    private DateTimeOffset _closingUntil;
+    private int _closingPid;
     private Rule? _lockedRule;
     private bool _disposed;
 
@@ -49,9 +53,13 @@ public sealed class LockController : IDisposable
     {
         if (AppState.Instance.IsPaused)
         {
+            _closingRuleId = null;
             HideOverlay();
             return;
         }
+
+        if (ClosingActive())
+            return;
 
         if (_current is null)
         {
@@ -70,15 +78,15 @@ public sealed class LockController : IDisposable
     }
 
     /// <summary>测试用：跳过前台事件，直接把某个 exe 当作前台目标。</summary>
-    public void SimulatePath(string target)
+    public void SimulatePath(string target, int pid = 0)
     {
         // 测试模式：固定目标，忽略真实前台变化，否则遮罩会被下一次前台切换关掉。
         // package:<AUMID> 用来模拟商店应用。
         _forcedTarget = true;
         Log.Info($"模拟前台目标：{target}");
         _current = target.StartsWith("package:", StringComparison.OrdinalIgnoreCase)
-            ? new ForegroundInfo(IntPtr.Zero, 0, null, "商店应用", target["package:".Length..])
-            : new ForegroundInfo(IntPtr.Zero, 0, target, Path.GetFileNameWithoutExtension(target), null);
+            ? new ForegroundInfo(IntPtr.Zero, pid, null, "商店应用", target["package:".Length..])
+            : new ForegroundInfo(IntPtr.Zero, pid, target, Path.GetFileNameWithoutExtension(target), null);
         Refresh();
         Log.Info($"模拟结果：overlay={_overlays.IsVisible}");
     }
@@ -184,16 +192,79 @@ public sealed class LockController : IDisposable
         _overlays.ShowResetQuestion(question.Question);
     }
 
-    private void OnExitRequested(string pin)
+    private void OnExitRequested()
     {
-        if (!UnlockService.VerifyGlobal(pin, out var error))
-        {
-            _overlays.ShowError(error);
+        var rule = _lockedRule;
+        var info = _current;
+        if (rule is null || info is null)
             return;
+
+        // 给目标进程的所有顶层窗口发 WM_CLOSE（不是强杀，允许应用弹保存框）。
+        if (info.Pid > 0)
+            CloseProcessWindows(info.Pid);
+
+        _closingRuleId = rule.Id;
+        _closingPid = info.Pid;
+        _closingUntil = DateTimeOffset.Now.AddSeconds(10);
+        Log.Info($"请求退出被锁程序：{rule.Name}");
+        HideOverlay();
+    }
+
+    private bool ClosingActive()
+    {
+        if (_closingRuleId is null)
+            return false;
+
+        if (ProcessGone(_closingPid))
+        {
+            // 目标已经退出：清掉目标，避免在测试/无前台事件时又被重新锁上。
+            if (_current?.Pid == _closingPid)
+                _current = null;
+
+            _closingRuleId = null;
+            HideOverlay();
+            return false;
         }
 
-        Log.Info("从遮罩退出程序");
-        App.Instance.ExitFromLock();
+        if (DateTimeOffset.Now >= _closingUntil)
+        {
+            _closingRuleId = null;
+            return false;
+        }
+
+        HideOverlay();
+        return true;
+    }
+
+    private static bool ProcessGone(int pid)
+    {
+        if (pid <= 0)
+            return false;
+
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    private static void CloseProcessWindows(int pid)
+    {
+        Win32.EnumWindows(
+            (hwnd, _) =>
+            {
+                Win32.GetWindowThreadProcessId(hwnd, out var windowPid);
+                if (windowPid != pid)
+                    return true;
+
+                Win32.PostMessage(hwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            },
+            IntPtr.Zero);
     }
 
     private void OnRecoveryRequested()
