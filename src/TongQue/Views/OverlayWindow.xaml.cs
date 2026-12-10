@@ -14,6 +14,8 @@ public sealed partial class OverlayWindow : Window
     public event Action<string>? ResetAnswerSubmitted;
     public event Action<string, string>? ResetPinSubmitted;
     public event Action? ResetCancelled;
+    public event Action? RecoveryRequested;
+    public event Action<string>? RecoverySubmitted;
 
     public bool AllowClose { get; set; }
 
@@ -45,9 +47,10 @@ public sealed partial class OverlayWindow : Window
         UpdateClock();
     }
 
-    public void Configure(string appName, int expectedLength)
+    public void Configure(string appName, int expectedLength, bool hasRecovery)
     {
         _expectedLength = Math.Clamp(expectedLength, 4, 8);
+        RecoveryLink.Visibility = hasRecovery ? Visibility.Visible : Visibility.Collapsed;
         TitleText.Text = $"{appName} 已被锁定";
         ClearInput();
         BackToPin();
@@ -64,6 +67,7 @@ public sealed partial class OverlayWindow : Window
         ResetScroll.Visibility = Visibility.Visible;
         QuestionPanel.Visibility = Visibility.Visible;
         NewPinPanel.Visibility = Visibility.Collapsed;
+        RecoveryPanel.Visibility = Visibility.Collapsed;
         ResetTitle.Text = "重置 PIN";
         QuestionText.Text = question;
         AnswerBox.Text = "";
@@ -71,6 +75,20 @@ public sealed partial class OverlayWindow : Window
         NewPinError.Text = "";
         AnswerBox.Focus(FocusState.Programmatic);
     }
+
+    public void ShowRecoveryInput()
+    {
+        ResetScroll.Visibility = Visibility.Visible;
+        QuestionPanel.Visibility = Visibility.Collapsed;
+        NewPinPanel.Visibility = Visibility.Collapsed;
+        RecoveryPanel.Visibility = Visibility.Visible;
+        ResetTitle.Text = "使用恢复码";
+        RecoveryBox.Text = "";
+        RecoveryError.Text = "";
+        RecoveryBox.Focus(FocusState.Programmatic);
+    }
+
+    public void ShowRecoveryError(string message) => RecoveryError.Text = message;
 
     public void ShowResetNewPin()
     {
@@ -100,6 +118,7 @@ public sealed partial class OverlayWindow : Window
         ResetScroll.Visibility = Visibility.Collapsed;
         QuestionPanel.Visibility = Visibility.Visible;
         NewPinPanel.Visibility = Visibility.Collapsed;
+        RecoveryPanel.Visibility = Visibility.Collapsed;
         ErrorText.Text = "";
         PinBox.Password = "";
     }
@@ -210,4 +229,17 @@ public sealed partial class OverlayWindow : Window
     }
 
     private void ResetCancel_Click(object sender, RoutedEventArgs e) => ResetCancelled?.Invoke();
+
+    private void Recovery_Click(object sender, RoutedEventArgs e) => RecoveryRequested?.Invoke();
+
+    private void RecoverySubmit_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(RecoveryBox.Text))
+        {
+            RecoveryError.Text = "恢复码不能为空。";
+            return;
+        }
+
+        RecoverySubmitted?.Invoke(RecoveryBox.Text);
+    }
 }

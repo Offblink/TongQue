@@ -30,6 +30,8 @@ public sealed class LockController : IDisposable
         _overlays.ResetAnswerSubmitted += OnResetAnswerSubmitted;
         _overlays.ResetPinSubmitted += OnResetPinSubmitted;
         _overlays.ResetCancelled += () => _overlays.BackToPin();
+        _overlays.RecoveryRequested += OnRecoveryRequested;
+        _overlays.RecoverySubmitted += OnRecoverySubmitted;
     }
 
     public bool IsOverlayVisible => _overlays.IsVisible;
@@ -37,6 +39,7 @@ public sealed class LockController : IDisposable
 
     public void Start()
     {
+        _overlays.Prepare();
         _watcher.Start();
         _tick.Start();
     }
@@ -66,11 +69,14 @@ public sealed class LockController : IDisposable
     }
 
     /// <summary>测试用：跳过前台事件，直接把某个 exe 当作前台目标。</summary>
-    public void SimulatePath(string path)
+    public void SimulatePath(string target)
     {
         // 测试模式：固定目标，忽略真实前台变化，否则遮罩会被下一次前台切换关掉。
+        // package:<AUMID> 用来模拟商店应用。
         _forcedTarget = true;
-        _current = new ForegroundInfo(IntPtr.Zero, 0, path, Path.GetFileNameWithoutExtension(path), null);
+        _current = target.StartsWith("package:", StringComparison.OrdinalIgnoreCase)
+            ? new ForegroundInfo(IntPtr.Zero, 0, null, "商店应用", target["package:".Length..])
+            : new ForegroundInfo(IntPtr.Zero, 0, target, Path.GetFileNameWithoutExtension(target), null);
         Refresh();
     }
 
@@ -97,7 +103,7 @@ public sealed class LockController : IDisposable
             return;
 
         _lockedRule = rule;
-        _overlays.Show(rule, _current?.Hwnd ?? IntPtr.Zero);
+        _overlays.Show(rule, AppState.Instance.Settings.Recovery is not null, _current?.Hwnd ?? IntPtr.Zero);
         Log.Info($"锁定：{rule.Name}（{rule.Kind}）");
     }
 
@@ -112,7 +118,10 @@ public sealed class LockController : IDisposable
     private void OnTick()
     {
         if (_overlays.IsVisible)
+        {
+            _overlays.RefreshDisplays();
             _overlays.ReassertTopmost();
+        }
 
         if (AppState.Instance.IsPaused)
         {
@@ -170,6 +179,25 @@ public sealed class LockController : IDisposable
         }
 
         _overlays.ShowResetQuestion(question.Question);
+    }
+
+    private void OnRecoveryRequested()
+    {
+        if (AppState.Instance.Settings.Recovery is null)
+        {
+            _overlays.ShowError("没有可用的恢复码。");
+            return;
+        }
+
+        _overlays.ShowRecoveryInput();
+    }
+
+    private void OnRecoverySubmitted(string code)
+    {
+        if (UnlockService.VerifyRecovery(code, out var error))
+            _overlays.ShowResetNewPin();
+        else
+            _overlays.ShowRecoveryError(error);
     }
 
     private void OnResetAnswerSubmitted(string answer)

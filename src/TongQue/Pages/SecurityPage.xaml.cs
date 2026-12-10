@@ -24,6 +24,11 @@ public sealed partial class SecurityPage : Page
             ? "尚未设置密保问题。"
             : settings.SecurityQuestion.Question +
               (settings.SecurityQuestion.Custom ? "（自定义）" : "");
+
+        RecoveryStatusText.Text = settings.Recovery is null
+            ? "未生成。生成后可用它代替密保问题重置 PIN。"
+            : "已生成。重新生成会让旧码立即失效。";
+        RecoveryButton.Content = settings.Recovery is null ? "生成恢复码" : "重新生成";
     }
 
     private void ShowMessage(string text, InfoBarSeverity severity = InfoBarSeverity.Success)
@@ -48,6 +53,70 @@ public sealed partial class SecurityPage : Page
         AppState.Instance.SaveInBackground();
         Refresh();
         ShowMessage("PIN 已更新。");
+    }
+
+    private async void Recovery_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await App.Instance.VerifyPinAsync("global", "生成恢复码需要 PIN。"))
+            return;
+
+        var code = RecoveryCode.Generate();
+        AppState.Instance.Settings.Recovery = PinHasher.Create(RecoveryCode.Normalize(code));
+        AppState.Instance.SaveInBackground();
+        Refresh();
+
+        var box = new TextBox
+        {
+            Text = code,
+            IsReadOnly = true,
+            FontSize = 22,
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            TextAlignment = TextAlignment.Center,
+        };
+
+        var panel = new StackPanel { Spacing = 12, MinWidth = 320 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "只展示这一次。请抄下来放在安全的地方；重新生成会让旧码失效。",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(box);
+
+        var dialog = new ContentDialog
+        {
+            Title = "备用恢复码",
+            Content = panel,
+            PrimaryButtonText = "我已记下",
+            XamlRoot = XamlRoot,
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        await dialog.ShowAsync();
+        ShowMessage("恢复码已生成。");
+    }
+
+    private async void ClearRules_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await App.Instance.VerifyPinAsync("global", "清空规则需要 PIN。"))
+            return;
+
+        var confirm = new ContentDialog
+        {
+            Title = "清空所有规则",
+            Content = "所有规则与它们的独立 PIN 都会被删除，无法恢复。",
+            PrimaryButtonText = "清空",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+        };
+
+        if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+            return;
+
+        AppState.Instance.Settings.Rules.Clear();
+        AppState.Instance.SaveInBackground();
+        AppState.Instance.NotifyRulesChanged();
+        ShowMessage("所有规则已清空。");
     }
 
     private async void ChangeQuestion_Click(object sender, RoutedEventArgs e)

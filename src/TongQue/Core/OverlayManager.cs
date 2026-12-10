@@ -28,6 +28,8 @@ public sealed class OverlayManager : IDisposable
     public event Action<string>? ResetAnswerSubmitted;
     public event Action<string, string>? ResetPinSubmitted;
     public event Action? ResetCancelled;
+    public event Action? RecoveryRequested;
+    public event Action<string>? RecoverySubmitted;
 
     public OverlayManager()
     {
@@ -36,7 +38,18 @@ public sealed class OverlayManager : IDisposable
         _topmost.Tick += (_, _) => ReassertTopmost();
     }
 
-    public void Show(Rule rule, IntPtr targetHwnd)
+    public void Prepare()
+    {
+        EnsureWindows(EnumerateMonitors());
+    }
+
+    public void RefreshDisplays()
+    {
+        if (IsVisible)
+            EnsureWindows(EnumerateMonitors());
+    }
+
+    public void Show(Rule rule, bool hasRecovery, IntPtr targetHwnd)
     {
         var monitors = EnumerateMonitors();
         if (monitors.Count == 0)
@@ -53,7 +66,7 @@ public sealed class OverlayManager : IDisposable
         var index = 0;
         foreach (var entry in _entries)
         {
-            entry.Window.Configure(rule.Name, pinLength);
+            entry.Window.Configure(rule.Name, pinLength, hasRecovery);
             var isPrimary = targetMonitor != IntPtr.Zero
                 ? entry.MonitorHandle == targetMonitor
                 : entry.IsPrimaryMonitor;
@@ -84,6 +97,18 @@ public sealed class OverlayManager : IDisposable
     {
         foreach (var entry in _entries)
             entry.Window.ShowError(message);
+    }
+
+    public void ShowRecoveryInput()
+    {
+        foreach (var entry in _entries)
+            entry.Window.ShowRecoveryInput();
+    }
+
+    public void ShowRecoveryError(string message)
+    {
+        foreach (var entry in _entries)
+            entry.Window.ShowRecoveryError(message);
     }
 
     public void ShowResetQuestion(string question)
@@ -173,6 +198,8 @@ public sealed class OverlayManager : IDisposable
             window.ResetAnswerSubmitted += answer => ResetAnswerSubmitted?.Invoke(answer);
             window.ResetPinSubmitted += (first, second) => ResetPinSubmitted?.Invoke(first, second);
             window.ResetCancelled += () => ResetCancelled?.Invoke();
+            window.RecoveryRequested += () => RecoveryRequested?.Invoke();
+            window.RecoverySubmitted += code => RecoverySubmitted?.Invoke(code);
 
             _entries.Add(new Entry
             {

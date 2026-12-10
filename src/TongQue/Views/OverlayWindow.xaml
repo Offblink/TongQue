@@ -133,6 +133,29 @@
                         <Button Click="ResetCancel_Click" Content="取消" />
                         <Button Click="AnswerNext_Click" Content="下一步" />
                     </StackPanel>
+                    <Button
+                        x:Name="RecoveryLink"
+                        Click="Recovery_Click"
+                        Content="改用恢复码"
+                        Visibility="Collapsed" />
+                </StackPanel>
+                <StackPanel
+                    x:Name="RecoveryPanel"
+                    Spacing="12"
+                    Visibility="Collapsed">
+                    <TextBlock Foreground="White" Text="输入备用恢复码" />
+                    <TextBox
+                        x:Name="RecoveryBox"
+                        MaxLength="20"
+                        PlaceholderText="8 位恢复码" />
+                    <TextBlock
+                        x:Name="RecoveryError"
+                        Foreground="#FFFF6B6B"
+                        TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="ResetCancel_Click" Content="取消" />
+                        <Button Click="RecoverySubmit_Click" Content="验证" />
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel
                     x:Name="NewPinPanel"

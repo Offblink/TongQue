@@ -50,6 +50,24 @@
                 CornerRadius="8"
                 Padding="16">
                 <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="备用恢复码" />
+                    <TextBlock x:Name="RecoveryStatusText" Opacity="0.7" TextWrapping="Wrap" />
+                    <Button x:Name="RecoveryButton" Click="Recovery_Click" Content="生成恢复码" />
+                    <TextBlock
+                        FontSize="12"
+                        Opacity="0.55"
+                        Text="生成后只展示一次；重新生成会让旧码立即失效。"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
                     <TextBlock FontWeight="SemiBold" Text="错误与冷却" />
                     <TextBlock
                         Opacity="0.7"
@@ -70,6 +88,18 @@
                         Opacity="0.7"
                         Text="关闭设置窗口只会收进托盘；退出程序需要 PIN。"
                         TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="危险区" />
+                    <Button Click="ClearRules_Click" Content="清空所有规则" />
                 </StackPanel>
             </Border>
 

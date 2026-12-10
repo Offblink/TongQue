@@ -84,6 +84,34 @@ public static class UnlockService
         return false;
     }
 
+    public static bool VerifyRecovery(string code, out string error)
+    {
+        var guard = PinGuard.For("recovery");
+        if (CooldownMessage(guard) is { } cooldown)
+        {
+            error = cooldown;
+            return false;
+        }
+
+        var record = AppState.Instance.Settings.Recovery;
+        if (record is null)
+        {
+            error = "没有可用的恢复码。";
+            return false;
+        }
+
+        if (PinHasher.Verify(record, RecoveryCode.Normalize(code)))
+        {
+            guard.Reset();
+            error = "";
+            return true;
+        }
+
+        guard.FailAnswer();
+        error = FailureMessage(guard, "恢复码不正确");
+        return false;
+    }
+
     /// <summary>FR-13：规则有自己的 PIN 时只重置它；否则重置全局 PIN。</summary>
     public static void ResetPin(Rule? rule, string newPin)
     {
