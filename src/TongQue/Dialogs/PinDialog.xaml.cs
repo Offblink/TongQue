@@ -22,7 +22,27 @@ public sealed partial class PinDialog : ContentDialog
     {
         InitializeComponent();
         PrimaryButtonClick += OnPrimaryButtonClick;
-        Opened += (_, _) => FirstBox.Focus(FocusState.Programmatic);
+        Opened += (_, _) => FocusFirst();
+        FirstBox.Loaded += (_, _) => FocusFirst();
+    }
+
+    /// <summary>对话框刚打开时焦点可能还没准备好；分批重试，避免「看得见输入框却打不进字」。</summary>
+    private void FocusFirst()
+    {
+        FirstBox.Focus(FocusState.Programmatic);
+
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(120);
+        var tries = 0;
+        timer.Tick += (_, _) =>
+        {
+            if (FirstBox.FocusState == FocusState.Unfocused)
+                FirstBox.Focus(FocusState.Programmatic);
+
+            if (++tries >= 4)
+                timer.Stop();
+        };
+        timer.Start();
     }
 
     public static PinDialog ForVerify(

@@ -147,15 +147,21 @@ public partial class App : Application
             if (MainWindow is null)
             {
                 MainWindow = new MainWindow();
-                PresentWindow(MainWindow);
-                return;
+            }
+            else
+            {
+                MainWindow.AppWindow.Show();
+                var existing = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow);
+                if (Win32.IsIconic(existing))
+                    Win32.RestoreNoActivate(existing);
             }
 
-            MainWindow.AppWindow.Show();
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow);
-            if (Win32.IsIconic(hwnd))
-                Win32.RestoreNoActivate(hwnd);
             PresentWindow(MainWindow);
+
+            // 从托盘/后台唤起时 WinUI 的 Activate 可能被前台锁拒绝：窗口可见但键盘还留在原程序。
+            // 不显式抢一次，后面的 PIN 对话框就会「看得见、打不进」。
+            if (!SmokeMode)
+                Win32.ForceForeground(WinRT.Interop.WindowNative.GetWindowHandle(MainWindow));
         }
         catch (Exception ex)
         {
@@ -169,9 +175,22 @@ public partial class App : Application
     public async Task<bool> VerifyPinAsync(string guardKey, string prompt)
     {
         EnsureMainWindow();
-        var root = MainWindow!.RootElement.XamlRoot;
+        var window = MainWindow!;
+
+        // 静默启动的实例第一次需要 PIN 时，窗口刚创建，XamlRoot 还未就绪。
+        // 以前这里直接 return false，导致「托盘退出/暂停」静默无反应（连对话框都不弹）。
+        var root = window.RootElement.XamlRoot;
+        for (var i = 0; i < 30 && root is null; i++)
+        {
+            await Task.Delay(100);
+            root = window.RootElement.XamlRoot;
+        }
+
         if (root is null)
+        {
+            Log.Error("PIN 对话框：窗口 XamlRoot 未就绪，已取消。");
             return false;
+        }
 
         var dialog = Dialogs.PinDialog.ForVerify(
             root, AppState.Instance.Settings.Pin, "验证 PIN", prompt, guardKey);
