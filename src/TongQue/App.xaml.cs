@@ -7,6 +7,7 @@ namespace TongQue;
 public partial class App : Application
 {
     private AppInstance? _appInstance;
+    private Microsoft.UI.Dispatching.DispatcherQueue? _uiQueue;
 
     public static App Instance => (App)Current;
 
@@ -54,6 +55,7 @@ public partial class App : Application
         }
 
         AppState.Load();
+        _uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
 
         _appInstance = AppInstance.FindOrRegisterForKey("TongQue.Main");
         if (!_appInstance.IsCurrent)
@@ -63,8 +65,8 @@ public partial class App : Application
             return;
         }
 
-        _appInstance.Activated += (_, _) =>
-            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(ShowMainForUser);
+        // Activated 在非 UI 线程触发，必须用启动时捕获的 UI 队列。
+        _appInstance.Activated += (_, _) => _uiQueue?.TryEnqueue(ShowMainForUser);
         AppState.Instance.PauseChanged += UpdateTray;
 
         Tray = new TrayIcon();
@@ -74,6 +76,8 @@ public partial class App : Application
         Lock = new LockController(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         Lock.Start();
         AppState.Instance.PauseChanged += () => Lock?.Refresh();
+
+        var silent = argv.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase));
 
         var lockTest = GetArgValue("--lock-test");
         Log.Info($"--lock-test 参数：{lockTest ?? "<null>"}");
@@ -85,9 +89,14 @@ public partial class App : Application
         }
 
         if (AppState.Instance.Settings.Pin is null)
+        {
             ShowOnboarding();
-        else
+        }
+        else if (!silent)
+        {
             EnsureMainWindow();
+        }
+        // 开机自启：只驻留托盘，不建主窗；用户点托盘/再次启动时才创建。
     }
 
     public void ShowOnboarding()
@@ -124,8 +133,6 @@ public partial class App : Application
 
     public void CompleteOnboarding()
     {
-        AppState.Instance.SettingsUnlocked = true;
-
         // 先建主窗口再关引导：WinUI 关掉最后一个窗口会直接结束进程。
         var onboarding = OnboardingWindow;
         OnboardingWindow = null;

@@ -150,6 +150,7 @@ public static class AutostartManager
   <Actions Context="Author">
     <Exec>
       <Command>{escapedExe}</Command>
+      <Arguments>--silent</Arguments>
     </Exec>
   </Actions>
 </Task>

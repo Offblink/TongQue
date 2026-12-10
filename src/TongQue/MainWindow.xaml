@@ -52,30 +52,5 @@
             <Frame x:Name="NavFrame" />
         </NavigationView>
 
-        <Grid
-            x:Name="LockOverlay"
-            Grid.RowSpan="2"
-            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-            Visibility="Collapsed">
-            <StackPanel
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Spacing="12">
-                <FontIcon Glyph="&#xE72E;" FontSize="36" />
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    Style="{StaticResource SubtitleTextBlockStyle}"
-                    Text="设置已锁定" />
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    Opacity="0.65"
-                    Text="输入 PIN 继续" />
-                <Button
-                    HorizontalAlignment="Center"
-                    Click="UnlockButton_Click"
-                    Content="解锁"
-                    Style="{StaticResource AccentButtonStyle}" />
-            </StackPanel>
-        </Grid>
     </Grid>
 </Window>

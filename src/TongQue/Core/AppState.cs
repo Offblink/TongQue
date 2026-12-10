@@ -7,9 +7,6 @@ public sealed class AppState
 
     public AppSettings Settings { get; private set; } = new();
 
-    /// <summary>本次会话内设置窗口是否已解锁（首次运行/刚完成引导时为 true）。</summary>
-    public bool SettingsUnlocked { get; set; }
-
     /// <summary>“暂停直到重启”只存在于本次登录，不落盘。</summary>
     public bool PausedUntilRestart { get; set; }
 
@@ -19,11 +16,7 @@ public sealed class AppState
     public event Action? PauseChanged;
     public event Action? RulesChanged;
 
-    public static void Load()
-    {
-        Instance.Settings = SettingsStore.Load();
-        Instance.SettingsUnlocked = Instance.Settings.Pin is null;
-    }
+    public static void Load() => Instance.Settings = SettingsStore.Load();
 
     public void Save() => SettingsStore.Save(Settings);
 

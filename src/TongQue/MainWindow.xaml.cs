@@ -25,27 +25,10 @@ public sealed partial class MainWindow : Window
         };
 
         NavFrame.Navigate(typeof(AppsPage));
-        RefreshLockState();
         DispatcherQueue.TryEnqueue(() => WindowSizing.ResizeLogical(this, 960, 680));
     }
 
     public FrameworkElement RootElement => RootGrid;
-
-    public void RefreshLockState()
-    {
-        LockOverlay.Visibility = AppState.Instance.SettingsUnlocked
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-    }
-
-    private async void UnlockButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (!await App.Instance.VerifyPinAsync("global", "输入 PIN 解锁设置。"))
-            return;
-
-        AppState.Instance.SettingsUnlocked = true;
-        RefreshLockState();
-    }
 
     private void TitleBar_PaneToggleRequested(TitleBar sender, object args)
     {
