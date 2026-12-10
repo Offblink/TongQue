@@ -56,6 +56,12 @@ public sealed class ForegroundWatcher : IDisposable
         if (hwnd == IntPtr.Zero)
             return;
 
+        // 遮罩自己成为前台时必须跳过，否则会被当成“无目标”而关掉遮罩，
+        // 形成 点击 → 闪一下 → 重新锁 的循环。
+        Win32.GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == (uint)Environment.ProcessId)
+            return;
+
         Raise(hwnd);
     }
 

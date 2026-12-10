@@ -15,6 +15,7 @@
         RequestedTheme="Dark">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel
+                x:Name="PinPanel"
                 Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
@@ -57,46 +58,13 @@
                     HorizontalAlignment="Center"
                     Orientation="Horizontal"
                     Spacing="8">
+                    <Button
+                        Click="Unlock_Click"
+                        Content="解锁"
+                        Style="{StaticResource AccentButtonStyle}" />
                     <Button Click="Pause_Click" Content="暂停 15 分钟" />
                     <Button Click="Forgot_Click" Content="忘记 PIN" />
                 </StackPanel>
-                <Grid
-                    x:Name="Keypad"
-                    HorizontalAlignment="Center"
-                    ColumnSpacing="8"
-                    RowSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="72" />
-                        <ColumnDefinition Width="72" />
-                        <ColumnDefinition Width="72" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="56" />
-                        <RowDefinition Height="56" />
-                        <RowDefinition Height="56" />
-                        <RowDefinition Height="56" />
-                    </Grid.RowDefinitions>
-                    <Button Grid.Row="0" Grid.Column="0" Click="Key_Click" Content="1" Tag="1" />
-                    <Button Grid.Row="0" Grid.Column="1" Click="Key_Click" Content="2" Tag="2" />
-                    <Button Grid.Row="0" Grid.Column="2" Click="Key_Click" Content="3" Tag="3" />
-                    <Button Grid.Row="1" Grid.Column="0" Click="Key_Click" Content="4" Tag="4" />
-                    <Button Grid.Row="1" Grid.Column="1" Click="Key_Click" Content="5" Tag="5" />
-                    <Button Grid.Row="1" Grid.Column="2" Click="Key_Click" Content="6" Tag="6" />
-                    <Button Grid.Row="2" Grid.Column="0" Click="Key_Click" Content="7" Tag="7" />
-                    <Button Grid.Row="2" Grid.Column="1" Click="Key_Click" Content="8" Tag="8" />
-                    <Button Grid.Row="2" Grid.Column="2" Click="Key_Click" Content="9" Tag="9" />
-                    <Button Grid.Row="3" Grid.Column="0" Click="Backspace_Click" Content="⌫" />
-                    <Button Grid.Row="3" Grid.Column="1" Click="Key_Click" Content="0" Tag="0" />
-                    <Button Grid.Row="3" Grid.Column="2" Click="Unlock_Click" Content="解锁" />
-                </Grid>
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    FontSize="12"
-                    Foreground="White"
-                    Opacity="0.5"
-                    Text="本工具只遮挡屏幕，程序仍在后台运行"
-                    TextAlignment="Center"
-                    TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
 

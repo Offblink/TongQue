@@ -72,6 +72,7 @@ public partial class App : Application
         AppState.Instance.PauseChanged += () => Lock?.Refresh();
 
         var lockTest = GetArgValue("--lock-test");
+        Log.Info($"--lock-test 参数：{lockTest ?? "<null>"}");
         if (lockTest is not null)
             Lock.SimulatePath(lockTest);
 

@@ -74,10 +74,12 @@ public sealed class LockController : IDisposable
         // 测试模式：固定目标，忽略真实前台变化，否则遮罩会被下一次前台切换关掉。
         // package:<AUMID> 用来模拟商店应用。
         _forcedTarget = true;
+        Log.Info($"模拟前台目标：{target}");
         _current = target.StartsWith("package:", StringComparison.OrdinalIgnoreCase)
             ? new ForegroundInfo(IntPtr.Zero, 0, null, "商店应用", target["package:".Length..])
             : new ForegroundInfo(IntPtr.Zero, 0, target, Path.GetFileNameWithoutExtension(target), null);
         Refresh();
+        Log.Info($"模拟结果：overlay={_overlays.IsVisible}");
     }
 
     private void OnForeground(IntPtr hwnd)

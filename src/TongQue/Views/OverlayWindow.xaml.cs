@@ -64,6 +64,7 @@ public sealed partial class OverlayWindow : Window
 
     public void ShowResetQuestion(string question)
     {
+        PinPanel.Visibility = Visibility.Collapsed;
         ResetScroll.Visibility = Visibility.Visible;
         QuestionPanel.Visibility = Visibility.Visible;
         NewPinPanel.Visibility = Visibility.Collapsed;
@@ -78,6 +79,7 @@ public sealed partial class OverlayWindow : Window
 
     public void ShowRecoveryInput()
     {
+        PinPanel.Visibility = Visibility.Collapsed;
         ResetScroll.Visibility = Visibility.Visible;
         QuestionPanel.Visibility = Visibility.Collapsed;
         NewPinPanel.Visibility = Visibility.Collapsed;
@@ -115,6 +117,7 @@ public sealed partial class OverlayWindow : Window
 
     public void BackToPin()
     {
+        PinPanel.Visibility = Visibility.Visible;
         ResetScroll.Visibility = Visibility.Collapsed;
         QuestionPanel.Visibility = Visibility.Visible;
         NewPinPanel.Visibility = Visibility.Collapsed;
@@ -135,8 +138,10 @@ public sealed partial class OverlayWindow : Window
     private void UpdateDots()
     {
         var filled = Math.Min(PinBox.Password.Length, _expectedLength);
-        DotsText.Text = string.Join(' ', Enumerable.Repeat("●", filled)) +
-                        (filled == 0 ? "○ ○ ○ ○ ○ ○" : "");
+        var empty = Math.Max(0, _expectedLength - filled);
+        DotsText.Text = string.Join(
+            ' ',
+            Enumerable.Repeat("●", filled).Concat(Enumerable.Repeat("○", empty)));
     }
 
     private void PinBox_PasswordChanged(object sender, RoutedEventArgs e) => UpdateDots();
@@ -169,21 +174,6 @@ public sealed partial class OverlayWindow : Window
     }
 
     private void Unlock_Click(object sender, RoutedEventArgs e) => SubmitPin();
-
-    private void Key_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement element || element.Tag is not string digit)
-            return;
-
-        if (PinBox.Password.Length < _expectedLength)
-            PinBox.Password += digit;
-    }
-
-    private void Backspace_Click(object sender, RoutedEventArgs e)
-    {
-        if (PinBox.Password.Length > 0)
-            PinBox.Password = PinBox.Password[..^1];
-    }
 
     private void Pause_Click(object sender, RoutedEventArgs e)
     {
