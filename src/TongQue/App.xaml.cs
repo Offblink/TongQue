@@ -1,0 +1,197 @@
+﻿using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
+using TongQue.Core;
+
+namespace TongQue;
+
+public partial class App : Application
+{
+    private AppInstance? _appInstance;
+
+    public static App Instance => (App)Current;
+
+    /// <summary>测试用：--smoke 启动时窗口挪到屏幕外且不抢焦点，避免打扰正在使用电脑的人。</summary>
+    public static bool SmokeMode { get; } =
+        Environment.GetCommandLineArgs().Any(arg => arg.Equals("--smoke", StringComparison.OrdinalIgnoreCase));
+
+    public MainWindow? MainWindow { get; private set; }
+    public Views.OnboardingWindow? OnboardingWindow { get; private set; }
+    public TrayIcon? Tray { get; private set; }
+
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += (_, e) =>
+        {
+            Log.Error(e.Exception);
+            e.Handled = true;
+        };
+    }
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        AppState.Load();
+
+        _appInstance = AppInstance.FindOrRegisterForKey("TongQue.Main");
+        if (!_appInstance.IsCurrent)
+        {
+            await _appInstance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+            Exit();
+            return;
+        }
+
+        _appInstance.Activated += (_, _) =>
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(ShowMainForUser);
+        AppState.Instance.PauseChanged += UpdateTray;
+
+        Tray = new TrayIcon();
+        Tray.Command += OnTrayCommand;
+        UpdateTray();
+
+        if (AppState.Instance.Settings.Pin is null)
+            ShowOnboarding();
+        else
+            EnsureMainWindow();
+    }
+
+    public void ShowOnboarding()
+    {
+        if (OnboardingWindow is not null)
+        {
+            PresentWindow(OnboardingWindow);
+            return;
+        }
+
+        OnboardingWindow = new Views.OnboardingWindow();
+        OnboardingWindow.Closed += (_, _) =>
+        {
+            OnboardingWindow = null;
+            if (MainWindow is null && AppState.Instance.Settings.Pin is null)
+                Exit();
+        };
+        PresentWindow(OnboardingWindow);
+    }
+
+    private static void PresentWindow(Window window)
+    {
+        if (!SmokeMode)
+        {
+            window.Activate();
+            return;
+        }
+
+        // 不激活：挪到屏幕外再以 SW_SHOWNOACTIVATE 显示，渲染照常但不抢焦点。
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        Win32.MoveWindow(hwnd, -20000, -20000, 1200, 900, false);
+        Win32.ShowWindow(hwnd, 4);
+    }
+
+    public void CompleteOnboarding()
+    {
+        AppState.Instance.SettingsUnlocked = true;
+
+        // 先建主窗口再关引导：WinUI 关掉最后一个窗口会直接结束进程。
+        var onboarding = OnboardingWindow;
+        OnboardingWindow = null;
+        EnsureMainWindow();
+        onboarding?.Close();
+    }
+
+    public void EnsureMainWindow()
+    {
+        try
+        {
+            if (MainWindow is null)
+            {
+                MainWindow = new MainWindow();
+                PresentWindow(MainWindow);
+                return;
+            }
+
+            MainWindow.AppWindow.Show();
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow);
+            if (Win32.IsIconic(hwnd))
+                Win32.RestoreNoActivate(hwnd);
+            PresentWindow(MainWindow);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            throw;
+        }
+    }
+
+    private void ShowMainForUser() => EnsureMainWindow();
+
+    public async Task<bool> VerifyPinAsync(string guardKey, string prompt)
+    {
+        EnsureMainWindow();
+        var root = MainWindow!.RootElement.XamlRoot;
+        if (root is null)
+            return false;
+
+        var dialog = Dialogs.PinDialog.ForVerify(
+            root, AppState.Instance.Settings.Pin, "验证 PIN", prompt, guardKey);
+        var result = await dialog.ShowAsync();
+        return result == Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary;
+    }
+
+    private async void OnTrayCommand(int command)
+    {
+        try
+        {
+            switch (command)
+            {
+                case 1:
+                    ShowMainForUser();
+                    break;
+                case 2:
+                    await PauseAsync(TimeSpan.FromMinutes(15));
+                    break;
+                case 3:
+                    await PauseAsync(TimeSpan.FromHours(1));
+                    break;
+                case 4:
+                    await PauseAsync(null);
+                    break;
+                case 5:
+                    AppState.Instance.Resume();
+                    break;
+                case 6:
+                    await ExitAsync();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+
+    private async Task PauseAsync(TimeSpan? duration)
+    {
+        if (!await VerifyPinAsync("global", "暂停锁定需要 PIN。"))
+            return;
+
+        AppState.Instance.Pause(duration);
+    }
+
+    private async Task ExitAsync()
+    {
+        if (!await VerifyPinAsync("global", "退出铜雀需要 PIN。"))
+            return;
+
+        Tray?.Dispose();
+        Tray = null;
+        Exit();
+    }
+
+    private void UpdateTray()
+    {
+        if (Tray is null)
+            return;
+
+        Tray.IsPaused = AppState.Instance.IsPaused;
+        Tray.SetTooltip(AppState.Instance.IsPaused ? "铜雀 · 已暂停" : "铜雀 · 待命");
+    }
+}
