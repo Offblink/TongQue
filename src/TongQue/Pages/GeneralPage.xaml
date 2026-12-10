@@ -21,7 +21,7 @@
                     <TextBlock FontWeight="SemiBold" Text="宽限期" />
                     <TextBlock
                         Opacity="0.7"
-                        Text="解锁后这段时间内不再重复锁同一条规则。"
+                        Text="解锁后只要还停在被锁程序里就不再遮罩；离开它超过这段时间再切回，才会重新锁。"
                         TextWrapping="Wrap" />
                     <Slider
                         x:Name="GraceSlider"

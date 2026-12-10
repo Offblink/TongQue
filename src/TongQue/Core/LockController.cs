@@ -67,8 +67,20 @@ public sealed class LockController : IDisposable
         }
 
         var rule = _engine.Match(_current, AppState.Instance.Settings.Rules);
-        if (rule is null || _engine.InGrace(rule.Id, DateTimeOffset.Now))
+        if (rule is null)
         {
+            HideOverlay();
+            return;
+        }
+
+        if (_engine.InGrace(rule.Id, DateTimeOffset.Now))
+        {
+            // 宽限计的是「离开被锁程序」的时长，不是「解锁后」的时长。
+            // 它仍在（或持续回到）前台就顺延，否则一直待在微信这类长会话程序里，
+            // 会在解锁 N 秒后被重新盖住。
+            if (!_overlays.IsVisible)
+                _engine.GrantGrace(rule.Id, AppState.Instance.Settings.GraceSeconds);
+
             HideOverlay();
             return;
         }
