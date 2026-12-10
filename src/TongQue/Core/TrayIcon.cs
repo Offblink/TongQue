@@ -11,6 +11,10 @@ public sealed class TrayIcon : IDisposable
     private const int WM_CONTEXTMENU = 0x007B;
     private const int NIN_SELECT = 0x0400;
     private const int NIN_KEYSELECT = 0x0401;
+    // 托盘图标藏在“隐藏的图标”浮出层里时，右键会让浮出层先关闭；
+    // 立即弹菜单会被这次激活切换立刻取消，所以延迟一小会儿再弹。
+    private static readonly IntPtr MenuTimer = new(1);
+    private const uint MenuDelayMs = 300;
 
     private readonly Win32.WndProcDelegate _wndProc;
     private readonly uint _taskbarCreated;
@@ -18,6 +22,9 @@ public sealed class TrayIcon : IDisposable
     private IntPtr _icon;
     private bool _added;
     private bool _disposed;
+    // TrackPopupMenu 是模态循环，期间 WM_TRAY 仍会被派发；用这两个标志避免嵌套弹菜单。
+    private bool _menuOpen;
+    private bool _menuQueued;
 
     public event Action<int>? Command;
 
@@ -94,6 +101,7 @@ public sealed class TrayIcon : IDisposable
 
         if (_hwnd != IntPtr.Zero)
         {
+            Win32.KillTimer(_hwnd, MenuTimer);
             Win32.DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
         }
@@ -141,16 +149,46 @@ public sealed class TrayIcon : IDisposable
         if (msg == Win32.WM_TRAY)
         {
             var mouseMessage = (int)(lParam.ToInt64() & 0xFFFF);
-            Log.Info($"托盘消息 code=0x{mouseMessage:X}");
+            if (mouseMessage is not 0x0200 /*WM_MOUSEMOVE*/)
+                Log.Info($"托盘消息 code=0x{mouseMessage:X}");
 
             if (mouseMessage is WM_RBUTTONUP or WM_CONTEXTMENU)
-                ShowMenu();
+                QueueMenu();
             else if (mouseMessage is WM_LBUTTONUP or NIN_SELECT or NIN_KEYSELECT)
                 Command?.Invoke(1);
             return IntPtr.Zero;
         }
 
+        if (msg == Win32.WM_TIMER && wParam == MenuTimer)
+        {
+            Win32.KillTimer(_hwnd, MenuTimer);
+            _menuQueued = false;
+            if (_menuOpen || _disposed)
+                return IntPtr.Zero;
+
+            _menuOpen = true;
+            try
+            {
+                ShowMenu();
+            }
+            finally
+            {
+                _menuOpen = false;
+            }
+
+            return IntPtr.Zero;
+        }
+
         return Win32.DefWindowProc(hwnd, msg, wParam, lParam);
+    }
+
+    private void QueueMenu()
+    {
+        if (_menuOpen || _menuQueued || _disposed)
+            return;
+
+        _menuQueued = true;
+        Win32.SetTimer(_hwnd, MenuTimer, MenuDelayMs, IntPtr.Zero);
     }
 
     private void ShowMenu()
@@ -168,13 +206,27 @@ public sealed class TrayIcon : IDisposable
             Win32.AppendMenu(menu, Win32.MF_STRING, new IntPtr(6), "退出");
 
             Win32.GetCursorPos(out var point);
-            Win32.ForceForeground(_hwnd);
+            var fgBefore = Win32.GetForegroundWindow();
+            var setFg = Win32.ForceForeground(_hwnd, raiseAndFocus: false);
+            var fgAfter = Win32.GetForegroundWindow();
+            if (fgAfter != _hwnd)
+            {
+                // 托盘回调里前台锁常常拒绝 SetForegroundWindow；SwitchToThisWindow 更可靠。
+                Win32.SwitchToThisWindow(_hwnd, true);
+                fgAfter = Win32.GetForegroundWindow();
+            }
+
             // 经典先例：抢前台后先投一个 WM_NULL，再弹菜单，否则菜单会被立刻取消。
             Win32.PostMessage(_hwnd, Win32.WM_NULL, IntPtr.Zero, IntPtr.Zero);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var command = Win32.TrackPopupMenuEx(
                 menu,
                 Win32.TPM_RETURNCMD | Win32.TPM_RIGHTBUTTON,
                 point.X, point.Y, _hwnd, IntPtr.Zero);
+            var fgNow = Win32.GetForegroundWindow();
+            Log.Info($"菜单 items={Win32.GetMenuItemCount(menu)} fg=0x{fgBefore.ToInt64():X}->0x{fgAfter.ToInt64():X} " +
+                     $"setfg={setFg} ret={command} err={Marshal.GetLastWin32Error()} at={point.X},{point.Y} " +
+                     $"耗时={watch.ElapsedMilliseconds}ms fgNow=0x{fgNow.ToInt64():X}");
 
             if (command > 0)
             {

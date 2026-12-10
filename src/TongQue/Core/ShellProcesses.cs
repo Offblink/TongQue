@@ -16,6 +16,13 @@ public static class ShellProcesses
         "TextInputHost.exe",
         "dwm.exe",
         "ApplicationFrameHost.exe",
+        // 系统/后台宿主：没有“用户可见的窗口”，也不该被锁。
+        "conhost.exe",
+        "taskhostw.exe",
+        "svchost.exe",
+        "RuntimeBroker.exe",
+        "dllhost.exe",
+        "ctfmon.exe",
     };
 
     public static bool IsIgnored(string? pathOrName)

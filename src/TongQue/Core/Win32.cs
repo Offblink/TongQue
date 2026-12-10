@@ -23,6 +23,7 @@ internal static class Win32
     // 窗口消息
     public const int WM_APP = 0x8000;
     public const int WM_TRAY = WM_APP + 1;
+    public const int WM_TIMER = 0x0113;
     public const int WM_NULL = 0x0;
 
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -153,7 +154,7 @@ internal static class Win32
     public static extern uint RegisterWindowMessage(string message);
 
     /// <summary>绕过前台锁：AttachThreadInput 到当前前台线程后把窗口抬到前台。</summary>
-    public static void ForceForeground(IntPtr hwnd)
+    public static bool ForceForeground(IntPtr hwnd, bool raiseAndFocus = true)
     {
         var foreground = GetForegroundWindow();
         uint targetThread = 0;
@@ -163,17 +164,26 @@ internal static class Win32
         var current = GetCurrentThreadId();
         var attached = targetThread != 0 && targetThread != current &&
                        AttachThreadInput(current, targetThread, true);
+        var ok = false;
         try
         {
-            BringWindowToTop(hwnd);
-            SetForegroundWindow(hwnd);
-            SetFocus(hwnd);
+            // 弹托盘菜单要 raiseAndFocus:false：WinUI 主窗藏在托盘时，被抢焦点会自己重新激活，
+            // 把刚弹出的菜单顶掉。遮罩保持焦点仍然需要 BringWindowToTop + SetFocus。
+            if (raiseAndFocus)
+            {
+                BringWindowToTop(hwnd);
+                SetFocus(hwnd);
+            }
+
+            ok = SetForegroundWindow(hwnd);
         }
         finally
         {
             if (attached)
                 AttachThreadInput(current, targetThread, false);
         }
+
+        return ok;
     }
 
     [DllImport("user32.dll")]
@@ -184,6 +194,19 @@ internal static class Win32
 
     [DllImport("user32.dll")]
     public static extern IntPtr CreatePopupMenu();
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetTimer(IntPtr hWnd, IntPtr timerId, uint elapse, IntPtr callback);
+
+    [DllImport("user32.dll")]
+    public static extern bool KillTimer(IntPtr hWnd, IntPtr timerId);
+
+    [DllImport("user32.dll")]
+    public static extern int GetMenuItemCount(IntPtr menu);
+
+    /// <summary>未公开接口：托盘回调里比 SetForegroundWindow 更可靠地把窗口切到前台。</summary>
+    [DllImport("user32.dll")]
+    public static extern void SwitchToThisWindow(IntPtr hWnd, bool altTab);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern bool AppendMenu(IntPtr menu, uint flags, IntPtr itemId, string text);
@@ -236,6 +259,12 @@ internal static class Win32
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hWnd, StringBuilder name, int maxCount);
+
+    [DllImport("user32.dll")]
+    public static extern int GetWindowLong(IntPtr hWnd, int index);
 
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
