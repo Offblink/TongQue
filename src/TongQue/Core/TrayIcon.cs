@@ -9,8 +9,11 @@ public sealed class TrayIcon : IDisposable
     private const int WM_LBUTTONUP = 0x0202;
     private const int WM_RBUTTONUP = 0x0205;
     private const int WM_CONTEXTMENU = 0x007B;
+    private const int NIN_SELECT = 0x0400;
+    private const int NIN_KEYSELECT = 0x0401;
 
     private readonly Win32.WndProcDelegate _wndProc;
+    private readonly uint _taskbarCreated;
     private IntPtr _hwnd;
     private IntPtr _icon;
     private bool _added;
@@ -53,10 +56,16 @@ public sealed class TrayIcon : IDisposable
             return;
         }
 
+        _taskbarCreated = Win32.RegisterWindowMessage("TaskbarCreated");
         _icon = LoadAppIcon();
+        AddIcon();
+    }
+
+    private void AddIcon()
+    {
         var data = CreateData();
         _added = Win32.Shell_NotifyIcon(Win32.NIM_ADD, ref data);
-        Log.Info($"托盘初始化 hwnd=0x{_hwnd.ToInt64():X} icon=0x{_icon.ToInt64():X} added={_added}");
+        Log.Info($"托盘图标已添加 hwnd=0x{_hwnd.ToInt64():X} added={_added}");
     }
 
     public void SetTooltip(string text)
@@ -122,13 +131,22 @@ public sealed class TrayIcon : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (_taskbarCreated != 0 && msg == _taskbarCreated)
+        {
+            // Explorer 重启后图标会丢，需要重新挂上。
+            AddIcon();
+            return IntPtr.Zero;
+        }
+
         if (msg == Win32.WM_TRAY)
         {
             var mouseMessage = (int)(lParam.ToInt64() & 0xFFFF);
-            if (mouseMessage is WM_LBUTTONUP or WM_CONTEXTMENU)
-                Command?.Invoke(1);
-            else if (mouseMessage == WM_RBUTTONUP)
+            Log.Info($"托盘消息 code=0x{mouseMessage:X}");
+
+            if (mouseMessage is WM_RBUTTONUP or WM_CONTEXTMENU)
                 ShowMenu();
+            else if (mouseMessage is WM_LBUTTONUP or NIN_SELECT or NIN_KEYSELECT)
+                Command?.Invoke(1);
             return IntPtr.Zero;
         }
 

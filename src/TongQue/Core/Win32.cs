@@ -149,6 +149,9 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern IntPtr SetFocus(IntPtr hWnd);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint RegisterWindowMessage(string message);
+
     /// <summary>绕过前台锁：AttachThreadInput 到当前前台线程后把窗口抬到前台。</summary>
     public static void ForceForeground(IntPtr hwnd)
     {

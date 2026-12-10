@@ -9,6 +9,7 @@ namespace TongQue.Pages;
 public sealed partial class AppsPage : Page
 {
     private string _query = "";
+    private bool _revertingToggle;
 
     public AppsPage()
     {
@@ -154,14 +155,26 @@ public sealed partial class AppsPage : Page
         ShowMessage($"已添加 {app.Name}。", InfoBarSeverity.Success);
     }
 
-    private void Row_Toggled(object sender, RoutedEventArgs e)
+    private async void Row_Toggled(object sender, RoutedEventArgs e)
     {
+        if (_revertingToggle)
+            return;
+
         if (sender is not ToggleSwitch toggle || toggle.Tag is not string id)
             return;
 
         var rule = AppState.Instance.Settings.Rules.FirstOrDefault(item => item.Id == id);
         if (rule is null || rule.Enabled == toggle.IsOn)
             return;
+
+        // 开启锁定不需要 PIN；关闭等于松开限制，需要 PIN。
+        if (!toggle.IsOn && !await App.Instance.VerifyPinAsync("global", "关闭这条锁定需要 PIN。"))
+        {
+            _revertingToggle = true;
+            toggle.IsOn = true;
+            _revertingToggle = false;
+            return;
+        }
 
         rule.Enabled = toggle.IsOn;
         AppState.Instance.SaveInBackground();
@@ -175,6 +188,9 @@ public sealed partial class AppsPage : Page
         var settings = AppState.Instance.Settings;
         var rule = settings.Rules.FirstOrDefault(item => item.Id == id);
         if (rule is null)
+            return;
+
+        if (!await App.Instance.VerifyPinAsync("global", "删除规则需要 PIN。"))
             return;
 
         var confirm = new ContentDialog
