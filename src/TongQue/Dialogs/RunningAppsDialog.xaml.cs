@@ -11,7 +11,7 @@ public sealed partial class RunningAppsDialog : ContentDialog
         InitializeComponent();
     }
 
-    public static async Task<string?> PickAsync(XamlRoot root, IReadOnlyList<RunningApp> apps)
+    public static async Task<RunningApp?> PickAsync(XamlRoot root, IReadOnlyList<RunningApp> apps)
     {
         var dialog = new RunningAppsDialog
         {
@@ -22,7 +22,7 @@ public sealed partial class RunningAppsDialog : ContentDialog
         dialog.AppList.ItemsSource = apps;
         var result = await dialog.ShowAsync();
         return result == ContentDialogResult.Primary
-            ? (dialog.AppList.SelectedItem as RunningApp)?.Path
+            ? dialog.AppList.SelectedItem as RunningApp
             : null;
     }
 

@@ -9,6 +9,7 @@ public sealed class RuleRow
     public string Match { get; init; } = "";
     public bool Enabled { get; set; }
     public Visibility PinVisibility { get; init; }
+    public Visibility StoreVisibility { get; init; }
 
     public string AccessibleName =>
         (PinVisibility == Visibility.Visible ? $"{Name}，{Match}，有独立 PIN" : $"{Name}，{Match}");

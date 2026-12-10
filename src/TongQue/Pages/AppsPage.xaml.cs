@@ -8,6 +8,8 @@ namespace TongQue.Pages;
 
 public sealed partial class AppsPage : Page
 {
+    private string _query = "";
+
     public AppsPage()
     {
         InitializeComponent();
@@ -21,7 +23,10 @@ public sealed partial class AppsPage : Page
     private void Refresh()
     {
         var rules = AppState.Instance.Settings.Rules;
-        RulesList.ItemsSource = rules
+        var rows = rules
+            .Where(rule => _query.Length == 0 ||
+                           rule.Name.Contains(_query, StringComparison.OrdinalIgnoreCase) ||
+                           rule.Match.Contains(_query, StringComparison.OrdinalIgnoreCase))
             .Select(rule => new RuleRow
             {
                 Id = rule.Id,
@@ -29,11 +34,20 @@ public sealed partial class AppsPage : Page
                 Match = rule.Match,
                 Enabled = rule.Enabled,
                 PinVisibility = rule.HasOwnPin ? Visibility.Visible : Visibility.Collapsed,
+                StoreVisibility = rule.Kind == "package" ? Visibility.Visible : Visibility.Collapsed,
             })
             .ToList();
 
-        RulesList.Visibility = rules.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        EmptyHint.Visibility = rules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RulesList.ItemsSource = rows;
+        RulesList.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        EmptyHint.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyHint.Text = _query.Length > 0 ? "没有匹配的程序" : "还没有要锁的程序";
+    }
+
+    private void Search_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _query = SearchBox.Text.Trim();
+        Refresh();
     }
 
     private void ShowMessage(string text, InfoBarSeverity severity)
@@ -101,7 +115,6 @@ public sealed partial class AppsPage : Page
 
     private void AddRule(string path)
     {
-        var settings = AppState.Instance.Settings;
         string normalized;
         try
         {
@@ -114,26 +127,31 @@ public sealed partial class AppsPage : Page
             return;
         }
 
+        AddRule(new RunningApp(RunningApps.DisplayNameFor(normalized), normalized, 0));
+    }
+
+    private void AddRule(RunningApp app)
+    {
+        var settings = AppState.Instance.Settings;
         if (settings.Rules.Any(rule =>
-                rule.Kind == "exe" &&
-                string.Equals(rule.Match, normalized, StringComparison.OrdinalIgnoreCase)))
+                rule.Kind == app.Kind &&
+                string.Equals(rule.Match, app.Match, StringComparison.OrdinalIgnoreCase)))
         {
             ShowMessage("这个程序已经在列表里了。", InfoBarSeverity.Warning);
             return;
         }
 
-        var name = RunningApps.DisplayNameFor(normalized);
         settings.Rules.Add(new Rule
         {
-            Kind = "exe",
-            Match = normalized,
-            Name = name,
+            Kind = app.Kind,
+            Match = app.Match,
+            Name = app.Name,
             Enabled = true,
         });
 
         AppState.Instance.SaveInBackground();
         Refresh();
-        ShowMessage($"已添加 {name}。", InfoBarSeverity.Success);
+        ShowMessage($"已添加 {app.Name}。", InfoBarSeverity.Success);
     }
 
     private void Row_Toggled(object sender, RoutedEventArgs e)

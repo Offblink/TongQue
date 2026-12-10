@@ -3,11 +3,17 @@ using System.Text;
 
 namespace TongQue.Core;
 
-public sealed record RunningApp(string Name, string Path, int Pid);
+/// <summary>有可见窗口的程序；商店应用带 AUMID（Kind=package）。</summary>
+public sealed record RunningApp(string Name, string Path, int Pid, string? Aumid = null)
+{
+    public string Kind => Aumid is null ? "exe" : "package";
+    public string Match => Aumid ?? Path;
+    public string Detail => string.IsNullOrEmpty(Path) ? Aumid ?? "" : Path;
+}
 
 public static class RunningApps
 {
-    /// <summary>枚举有可见顶层窗口的进程，按 exe 路径去重。</summary>
+    /// <summary>枚举有可见顶层窗口的进程（含 ApplicationFrameHost 托管的商店应用），按匹配键去重。</summary>
     public static List<RunningApp> List()
     {
         var found = new Dictionary<string, RunningApp>(StringComparer.OrdinalIgnoreCase);
@@ -30,13 +36,19 @@ public static class RunningApps
                 if (selfPath is not null && string.Equals(path, selfPath, StringComparison.OrdinalIgnoreCase))
                     return true;
 
+                var fileName = System.IO.Path.GetFileName(path);
+                if (string.Equals(fileName, "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    var hosted = ResolveHostedApp(hwnd, pid);
+                    if (hosted is not null)
+                        Add(found, hosted);
+                    return true;
+                }
+
                 if (ShellProcesses.IsIgnored(path))
                     return true;
 
-                if (found.ContainsKey(path))
-                    return true;
-
-                found[path] = new RunningApp(DisplayNameFor(path), path, (int)pid);
+                Add(found, new RunningApp(DisplayNameFor(path), path, (int)pid, ProcessResolver.GetAumid(pid)));
                 return true;
             },
             IntPtr.Zero);
@@ -44,6 +56,36 @@ public static class RunningApps
         return found.Values
             .OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+    }
+
+    private static RunningApp? ResolveHostedApp(IntPtr hostWindow, uint hostPid)
+    {
+        RunningApp? result = null;
+        Win32.EnumChildWindows(
+            hostWindow,
+            (child, _) =>
+            {
+                Win32.GetWindowThreadProcessId(child, out var pid);
+                if (pid == 0 || pid == hostPid || pid == Environment.ProcessId)
+                    return true;
+
+                var aumid = ProcessResolver.GetAumid(pid);
+                if (aumid is null)
+                    return true;
+
+                var path = GetProcessPath(pid) ?? "";
+                result = new RunningApp(DisplayNameFor(path), path, (int)pid, aumid);
+                return false;
+            },
+            IntPtr.Zero);
+
+        return result;
+    }
+
+    private static void Add(Dictionary<string, RunningApp> found, RunningApp app)
+    {
+        if (!string.IsNullOrEmpty(app.Match) && !found.ContainsKey(app.Match))
+            found[app.Match] = app;
     }
 
     public static string? GetProcessPath(uint pid)
@@ -66,6 +108,9 @@ public static class RunningApps
 
     public static string DisplayNameFor(string path)
     {
+        if (string.IsNullOrEmpty(path))
+            return "商店应用";
+
         try
         {
             var info = FileVersionInfo.GetVersionInfo(path);
