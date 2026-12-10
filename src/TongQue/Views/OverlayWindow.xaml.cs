@@ -56,6 +56,8 @@ public sealed partial class OverlayWindow : Window
         BackToPin();
     }
 
+    public void FocusPin() => PinBox.Focus(FocusState.Programmatic);
+
     public void ShowError(string message)
     {
         ErrorText.Text = message;

@@ -162,6 +162,7 @@ public sealed class OverlayManager : IDisposable
             entry.Window.AppWindow.MoveAndResize(ToRect(entry.Rect));
             entry.Window.AppWindow.Show();
             entry.Window.Activate();
+            entry.Window.FocusPin();
             return;
         }
 
