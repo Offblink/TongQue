@@ -12,6 +12,7 @@ public sealed partial class GeneralPage : Page
 {
     private readonly DispatcherQueueTimer _timer;
     private bool _loading;
+    private bool _autostartLoading;
 
     public GeneralPage()
     {
@@ -33,6 +34,8 @@ public sealed partial class GeneralPage : Page
                 : "受限模式：未以管理员身份运行，无法识别以管理员身份启动的程序。";
             _loading = false;
 
+            SetAutostartSwitch(AutostartManager.IsInstalled());
+            UpdateAutostartStatus();
             UpdatePauseText();
             _timer.Start();
         };
@@ -78,6 +81,64 @@ public sealed partial class GeneralPage : Page
     private static string FormatRemaining(TimeSpan span) => span.TotalMinutes >= 1
         ? $"{Math.Ceiling(span.TotalMinutes)} 分钟"
         : $"{Math.Ceiling(span.TotalSeconds)} 秒";
+
+    private void UpdateAutostartStatus() =>
+        AutostartStatus.Text = AutostartManager.IsInstalled()
+            ? "计划任务 TongQue 已存在。"
+            : "计划任务不存在。";
+
+    private void SetAutostartSwitch(bool value)
+    {
+        _autostartLoading = true;
+        AutostartSwitch.IsOn = value;
+        _autostartLoading = false;
+    }
+
+    private async void Autostart_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_autostartLoading)
+            return;
+
+        var want = AutostartSwitch.IsOn;
+        var installed = AutostartManager.IsInstalled();
+        if (want == installed)
+        {
+            UpdateAutostartStatus();
+            return;
+        }
+
+        AutostartSwitch.IsEnabled = false;
+        string error;
+        var started = AutostartManager.IsElevated()
+            ? want ? AutostartManager.TryInstall(out error) : AutostartManager.TryRemove(out error)
+            : AutostartManager.RequestElevated(want, out error);
+
+        if (!started)
+        {
+            AutostartStatus.Text = $"未成功：{error}";
+            SetAutostartSwitch(installed);
+            AutostartSwitch.IsEnabled = true;
+            return;
+        }
+
+        AutostartStatus.Text = "等待管理员确认…";
+        var ok = false;
+        for (var i = 0; i < 40; i++)
+        {
+            await Task.Delay(500);
+            if (AutostartManager.IsInstalled() == want)
+            {
+                ok = true;
+                break;
+            }
+        }
+
+        SetAutostartSwitch(ok ? want : installed);
+        AutostartStatus.Text = ok
+            ? want ? "已开启。" : "已关闭。"
+            : "任务未更新（可能取消了管理员确认）。";
+        AutostartSwitch.IsEnabled = true;
+    }
 
     private void GraceSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {

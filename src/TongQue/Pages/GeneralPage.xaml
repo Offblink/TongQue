@@ -55,6 +55,31 @@
                 CornerRadius="8"
                 Padding="16">
                 <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="开机自启" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="登录 10 秒后以最高权限启动。创建或删除任务需要一次管理员确认。"
+                        TextWrapping="Wrap" />
+                    <ToggleSwitch
+                        x:Name="AutostartSwitch"
+                        OffContent="已关闭"
+                        OnContent="已开启"
+                        Toggled="Autostart_Toggled" />
+                    <TextBlock
+                        x:Name="AutostartStatus"
+                        FontSize="12"
+                        Opacity="0.6"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
                     <TextBlock FontWeight="SemiBold" Text="权限状态" />
                     <TextBlock x:Name="ElevationText" TextWrapping="Wrap" />
                 </StackPanel>

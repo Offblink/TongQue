@@ -7,7 +7,7 @@ namespace TongQue.Views;
 public sealed partial class OnboardingWindow : Window
 {
     private const int CustomIndex = 5;
-    private const int StepCount = 3;
+    private const int StepCount = 5;
 
     private int _step;
     private string _pin = "";
@@ -30,11 +30,48 @@ public sealed partial class OnboardingWindow : Window
         StepIntro.Visibility = _step == 0 ? Visibility.Visible : Visibility.Collapsed;
         StepPin.Visibility = _step == 1 ? Visibility.Visible : Visibility.Collapsed;
         StepQuestion.Visibility = _step == 2 ? Visibility.Visible : Visibility.Collapsed;
+        StepApps.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
+        StepAutostart.Visibility = _step == 4 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_step == 3)
+            BuildAppsChecklist();
+
+        if (_step == 4)
+        {
+            AutostartHint.Text = AutostartManager.IsInstalled()
+                ? "计划任务 TongQue 已存在。"
+                : "选择后会尝试创建计划任务；如果取消 UAC，之后可以在设置页重试。";
+        }
 
         StepText.Text = $"第 {_step + 1} 步，共 {StepCount} 步";
         BackButton.Visibility = _step > 0 ? Visibility.Visible : Visibility.Collapsed;
         NextButton.Content = _step == StepCount - 1 ? "完成" : "下一步";
         ErrorText.Text = "";
+    }
+
+    private void BuildAppsChecklist()
+    {
+        AppsChecklist.Children.Clear();
+        var apps = RunningApps.List();
+        if (apps.Count == 0)
+        {
+            AppsChecklist.Children.Add(new TextBlock
+            {
+                Text = "没有检测到可添加的程序，稍后可在应用页添加。",
+                Opacity = 0.6,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            return;
+        }
+
+        foreach (var app in apps)
+        {
+            AppsChecklist.Children.Add(new CheckBox
+            {
+                Content = $"{app.Name}（{app.Detail}）",
+                Tag = app,
+            });
+        }
     }
 
     private void Back_Click(object sender, RoutedEventArgs e)
@@ -132,8 +169,38 @@ public sealed partial class OnboardingWindow : Window
             Hash = hash.Hash,
         };
 
+        foreach (var check in AppsChecklist.Children.OfType<CheckBox>())
+        {
+            if (check.IsChecked != true || check.Tag is not RunningApp app)
+                continue;
+
+            if (settings.Rules.Any(rule =>
+                    rule.Kind == app.Kind &&
+                    string.Equals(rule.Match, app.Match, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            settings.Rules.Add(new Rule
+            {
+                Kind = app.Kind,
+                Match = app.Match,
+                Name = app.Name,
+                Enabled = true,
+            });
+        }
+
         AppState.Instance.Save();
         Log.Info("首次设置完成");
+
+        if (AutostartCheck.IsChecked == true && !AutostartManager.IsInstalled())
+        {
+            if (AutostartManager.IsElevated())
+                AutostartManager.TryInstall(out _);
+            else
+                AutostartManager.RequestElevated(true, out _);
+        }
+
         App.Instance.CompleteOnboarding();
     }
 

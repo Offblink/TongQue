@@ -80,6 +80,37 @@
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
             </StackPanel>
+
+            <StackPanel
+                x:Name="StepApps"
+                Spacing="12"
+                Visibility="Collapsed">
+                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="要锁哪些程序？" />
+                <TextBlock
+                    Opacity="0.7"
+                    Text="从正在运行的程序里勾选；之后还能在应用页里随时添加。"
+                    TextWrapping="Wrap" />
+                <ScrollViewer MaxHeight="260">
+                    <StackPanel x:Name="AppsChecklist" Spacing="4" />
+                </ScrollViewer>
+            </StackPanel>
+
+            <StackPanel
+                x:Name="StepAutostart"
+                Spacing="12"
+                Visibility="Collapsed">
+                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="开机自启" />
+                <TextBlock
+                    Opacity="0.7"
+                    Text="登录 10 秒后以最高权限启动。开启时会弹出一次管理员确认（UAC）；取消也不影响使用。"
+                    TextWrapping="Wrap" />
+                <CheckBox x:Name="AutostartCheck" Content="开启开机自启（推荐）" />
+                <TextBlock
+                    x:Name="AutostartHint"
+                    FontSize="12"
+                    Opacity="0.6"
+                    TextWrapping="Wrap" />
+            </StackPanel>
         </Grid>
 
         <Grid Grid.Row="2">

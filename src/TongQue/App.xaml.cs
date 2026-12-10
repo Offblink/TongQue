@@ -31,6 +31,24 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // UAC 拉起的高权限实例：只创建/删除计划任务，不开窗口。
+        var argv = Environment.GetCommandLineArgs();
+        if (argv.Any(a => a.Equals("--install-autostart", StringComparison.OrdinalIgnoreCase)))
+        {
+            var ok = AutostartManager.TryInstall(out var installError);
+            Log.Info(ok ? "自启任务已创建" : "自启任务创建失败：" + installError);
+            Exit();
+            return;
+        }
+
+        if (argv.Any(a => a.Equals("--remove-autostart", StringComparison.OrdinalIgnoreCase)))
+        {
+            var ok = AutostartManager.TryRemove(out var removeError);
+            Log.Info(ok ? "自启任务已删除" : "自启任务删除失败：" + removeError);
+            Exit();
+            return;
+        }
+
         AppState.Load();
 
         _appInstance = AppInstance.FindOrRegisterForKey("TongQue.Main");
