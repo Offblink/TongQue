@@ -101,7 +101,7 @@
 | `OverlayManager` | 每个显示器一层遮罩、显隐、置顶 | WinUI `Window` + `AppWindow`；`DisplayArea` 取边界 |
 | `UnlockService` | PIN/密保答案校验、错误计数、冷却、重置 | `Rfc2898DeriveBytes`（PBKDF2-SHA256） |
 | `SettingsStore` | 读写配置、原子替换、迁移 | `%LOCALAPPDATA%\TongQue\settings.json` |
-| `TrayIcon` | 托盘图标与菜单 | `Shell_NotifyIcon` + 隐藏消息窗口（无第三方包） |
+| `TrayIcon` | 托盘图标与菜单 | `Shell_NotifyIcon` + 自绘置顶弹层（不依赖前台所有权；无第三方包） |
 | `AutostartManager` | 创建/删除登录任务 | `schtasks` 或 Task Scheduler COM，`HighestAvailable` |
 
 ### 4.3 线程模型

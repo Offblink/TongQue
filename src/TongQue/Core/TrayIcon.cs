@@ -11,20 +11,14 @@ public sealed class TrayIcon : IDisposable
     private const int WM_CONTEXTMENU = 0x007B;
     private const int NIN_SELECT = 0x0400;
     private const int NIN_KEYSELECT = 0x0401;
-    // 托盘图标藏在“隐藏的图标”浮出层里时，右键会让浮出层先关闭；
-    // 立即弹菜单会被这次激活切换立刻取消，所以延迟一小会儿再弹。
-    private static readonly IntPtr MenuTimer = new(1);
-    private const uint MenuDelayMs = 300;
 
     private readonly Win32.WndProcDelegate _wndProc;
+    private readonly TrayMenu _menu = new();
     private readonly uint _taskbarCreated;
     private IntPtr _hwnd;
     private IntPtr _icon;
     private bool _added;
     private bool _disposed;
-    // TrackPopupMenu 是模态循环，期间 WM_TRAY 仍会被派发；用这两个标志避免嵌套弹菜单。
-    private bool _menuOpen;
-    private bool _menuQueued;
 
     public event Action<int>? Command;
 
@@ -33,6 +27,11 @@ public sealed class TrayIcon : IDisposable
     public TrayIcon()
     {
         _wndProc = WndProc;
+        _menu.Command += id =>
+        {
+            Log.Info($"托盘命令：{id}");
+            Command?.Invoke(id);
+        };
 
         var instance = Win32.GetModuleHandle(null);
         var wndClass = new Win32.WNDCLASSEX
@@ -44,8 +43,7 @@ public sealed class TrayIcon : IDisposable
         };
 
         Win32.RegisterClassEx(ref wndClass);
-        // message-only 窗口无法成为前台，TrackPopupMenuEx 会立刻取消；
-        // 用一个“屏幕外 1×1、可见但不抢焦点”的工具窗口做宿主（经典 NotifyIcon 做法）。
+        // 用一个“屏幕外 1×1、可见但不抢焦点”的工具窗口做托盘宿主（经典 NotifyIcon 做法）。
         const uint WS_EX_TOOLWINDOW = 0x80;
         _hwnd = Win32.CreateWindowEx(
             WS_EX_TOOLWINDOW, wndClass.lpszClassName, "铜雀", 0,
@@ -92,6 +90,7 @@ public sealed class TrayIcon : IDisposable
             return;
 
         _disposed = true;
+        _menu.Dispose();
         if (_added)
         {
             var data = CreateData();
@@ -101,7 +100,6 @@ public sealed class TrayIcon : IDisposable
 
         if (_hwnd != IntPtr.Zero)
         {
-            Win32.KillTimer(_hwnd, MenuTimer);
             Win32.DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
         }
@@ -153,91 +151,43 @@ public sealed class TrayIcon : IDisposable
                 Log.Info($"托盘消息 code=0x{mouseMessage:X}");
 
             if (mouseMessage is WM_RBUTTONUP or WM_CONTEXTMENU)
-                QueueMenu();
+                ToggleMenu();
             else if (mouseMessage is WM_LBUTTONUP or NIN_SELECT or NIN_KEYSELECT)
-                Command?.Invoke(1);
-            return IntPtr.Zero;
-        }
-
-        if (msg == Win32.WM_TIMER && wParam == MenuTimer)
-        {
-            Win32.KillTimer(_hwnd, MenuTimer);
-            _menuQueued = false;
-            if (_menuOpen || _disposed)
-                return IntPtr.Zero;
-
-            _menuOpen = true;
-            try
             {
-                ShowMenu();
+                // 左键：菜单开着就收起，否则打开设置。
+                if (_menu.IsOpen)
+                    _menu.Hide("左键托盘");
+                else
+                    Command?.Invoke(1);
             }
-            finally
-            {
-                _menuOpen = false;
-            }
-
             return IntPtr.Zero;
         }
 
         return Win32.DefWindowProc(hwnd, msg, wParam, lParam);
     }
 
-    private void QueueMenu()
+    private void ToggleMenu()
     {
-        if (_menuOpen || _menuQueued || _disposed)
+        if (_disposed)
             return;
 
-        _menuQueued = true;
-        Win32.SetTimer(_hwnd, MenuTimer, MenuDelayMs, IntPtr.Zero);
-    }
-
-    private void ShowMenu()
-    {
-        var menu = Win32.CreatePopupMenu();
-        try
+        if (_menu.IsOpen)
         {
-            Win32.AppendMenu(menu, Win32.MF_STRING, new IntPtr(1), "打开设置");
-            Win32.AppendMenu(menu, Win32.MF_SEPARATOR, IntPtr.Zero, "");
-            Win32.AppendMenu(menu, Win32.MF_STRING, new IntPtr(2), "暂停 15 分钟");
-            Win32.AppendMenu(menu, Win32.MF_STRING, new IntPtr(3), "暂停 1 小时");
-            Win32.AppendMenu(menu, Win32.MF_STRING, new IntPtr(4), "暂停直到重启");
-            Win32.AppendMenu(menu, IsPaused ? Win32.MF_STRING : Win32.MF_STRING | Win32.MF_GRAYED, new IntPtr(5), "立即恢复");
-            Win32.AppendMenu(menu, Win32.MF_SEPARATOR, IntPtr.Zero, "");
-            Win32.AppendMenu(menu, Win32.MF_STRING, new IntPtr(6), "退出");
-
-            Win32.GetCursorPos(out var point);
-            var fgBefore = Win32.GetForegroundWindow();
-            var setFg = Win32.ForceForeground(_hwnd, raiseAndFocus: false);
-            var fgAfter = Win32.GetForegroundWindow();
-            if (fgAfter != _hwnd)
-            {
-                // 托盘回调里前台锁常常拒绝 SetForegroundWindow；SwitchToThisWindow 更可靠。
-                Win32.SwitchToThisWindow(_hwnd, true);
-                fgAfter = Win32.GetForegroundWindow();
-            }
-
-            // 经典先例：抢前台后先投一个 WM_NULL，再弹菜单，否则菜单会被立刻取消。
-            Win32.PostMessage(_hwnd, Win32.WM_NULL, IntPtr.Zero, IntPtr.Zero);
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var command = Win32.TrackPopupMenuEx(
-                menu,
-                Win32.TPM_RETURNCMD | Win32.TPM_RIGHTBUTTON,
-                point.X, point.Y, _hwnd, IntPtr.Zero);
-            var fgNow = Win32.GetForegroundWindow();
-            Log.Info($"菜单 items={Win32.GetMenuItemCount(menu)} fg=0x{fgBefore.ToInt64():X}->0x{fgAfter.ToInt64():X} " +
-                     $"setfg={setFg} ret={command} err={Marshal.GetLastWin32Error()} at={point.X},{point.Y} " +
-                     $"耗时={watch.ElapsedMilliseconds}ms fgNow=0x{fgNow.ToInt64():X}");
-
-            if (command > 0)
-            {
-                Log.Info($"托盘命令：{command}");
-                Command?.Invoke(command);
-            }
+            _menu.Hide("再次右键");
+            return;
         }
-        finally
+
+        _menu.Show(new[]
         {
-            Win32.DestroyMenu(menu);
-        }
+            new TrayMenu.Item(1, "打开设置"),
+            TrayMenu.Item.Sep(),
+            new TrayMenu.Item(2, "暂停 15 分钟"),
+            new TrayMenu.Item(3, "暂停 1 小时"),
+            new TrayMenu.Item(4, "暂停直到重启"),
+            new TrayMenu.Item(5, "立即恢复", Enabled: IsPaused),
+            TrayMenu.Item.Sep(),
+            new TrayMenu.Item(6, "退出"),
+        });
     }
 
     private static string Truncate(string text, int max) =>
