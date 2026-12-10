@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "TongQue (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "TongQue (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
