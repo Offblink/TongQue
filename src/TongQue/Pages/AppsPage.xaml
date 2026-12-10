@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TongQue.Pages.AppsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:TongQue.Pages"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Padding="24,16,24,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="要锁的程序" />
+
+        <InfoBar
+            x:Name="MessageBar"
+            Grid.Row="1"
+            IsClosable="True"
+            IsOpen="False"
+            Severity="Informational" />
+
+        <ListView
+            x:Name="RulesList"
+            Grid.Row="2"
+            SelectionMode="None">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:RuleRow">
+                    <Grid
+                        Padding="0,6"
+                        AutomationProperties.Name="{x:Bind AccessibleName}"
+                        ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    Text="{x:Bind Name}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <FontIcon
+                                    FontSize="12"
+                                    Glyph="&#xE72E;"
+                                    ToolTipService.ToolTip="这条规则有自己的 PIN"
+                                    Visibility="{x:Bind PinVisibility}" />
+                            </StackPanel>
+                            <TextBlock
+                                FontSize="12"
+                                Opacity="0.6"
+                                Text="{x:Bind Match}"
+                                TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            IsOn="{x:Bind Enabled, Mode=TwoWay}"
+                            OffContent=""
+                            OnContent=""
+                            Tag="{x:Bind Id}"
+                            Toggled="Row_Toggled" />
+                        <Button
+                            Grid.Column="2"
+                            Click="RowPin_Click"
+                            Content="独立 PIN"
+                            Tag="{x:Bind Id}" />
+                        <Button
+                            Grid.Column="3"
+                            Click="RowDelete_Click"
+                            Content="删除"
+                            Tag="{x:Bind Id}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <TextBlock
+            x:Name="EmptyHint"
+            Grid.Row="2"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Opacity="0.6"
+            Text="还没有要锁的程序"
+            Visibility="Collapsed" />
+
+        <StackPanel
+            Grid.Row="3"
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button Click="AddProgram_Click" Content="+ 添加程序" />
+            <Button Click="PickRunning_Click" Content="从运行中选择" />
+            <TextBlock
+                VerticalAlignment="Center"
+                FontSize="12"
+                Opacity="0.5"
+                Text="商店应用的识别在后续版本提供" />
+        </StackPanel>
+    </Grid>
+</Page>

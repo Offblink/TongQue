@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="TongQue.Dialogs.SecurityQuestionDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonText="保存">
+
+    <StackPanel MinWidth="380" Spacing="12">
+        <ComboBox
+            x:Name="PresetCombo"
+            HorizontalAlignment="Stretch"
+            Header="密保问题"
+            SelectionChanged="PresetCombo_SelectionChanged" />
+        <TextBox
+            x:Name="CustomQuestionBox"
+            Header="自定义问题（2–50 字）"
+            MaxLength="50"
+            Visibility="Collapsed" />
+        <TextBox
+            x:Name="AnswerBox"
+            Header="答案（1–64 字）"
+            MaxLength="64" />
+        <TextBlock
+            x:Name="AnswerHint"
+            FontSize="12"
+            Opacity="0.65"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+        <TextBlock
+            x:Name="ErrorText"
+            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+    </StackPanel>
+</ContentDialog>

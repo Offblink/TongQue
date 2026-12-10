@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TongQue.Pages.GeneralPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer Padding="24,16,24,24">
+        <StackPanel MaxWidth="800" HorizontalAlignment="Stretch" Spacing="16">
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="设置" />
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="宽限期" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="解锁后这段时间内不再重复锁同一条规则。"
+                        TextWrapping="Wrap" />
+                    <Slider
+                        x:Name="GraceSlider"
+                        Width="360"
+                        HorizontalAlignment="Left"
+                        Maximum="300"
+                        Minimum="0"
+                        StepFrequency="5"
+                        ValueChanged="GraceSlider_ValueChanged" />
+                    <TextBlock x:Name="GraceText" Opacity="0.7" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="暂停" />
+                    <TextBlock x:Name="PauseText" Opacity="0.8" TextWrapping="Wrap" />
+                    <Button Click="Resume_Click" Content="立即恢复" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="权限状态" />
+                    <TextBlock x:Name="ElevationText" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="文件与日志" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="OpenData_Click" Content="打开配置文件夹" />
+                        <Button Click="OpenLogs_Click" Content="打开日志文件夹" />
+                    </StackPanel>
+                    <TextBlock
+                        x:Name="PathsText"
+                        FontSize="12"
+                        Opacity="0.5"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="关于" />
+                    <TextBlock x:Name="VersionText" Opacity="0.8" />
+                    <TextBlock
+                        TextWrapping="Wrap"
+                        Text="铜雀，取自杜牧《赤壁》：“东风不与周郎便，铜雀春深锁二乔。”取其中“锁”的意象。" />
+                    <TextBlock TextWrapping="Wrap" Text="1. 本工具只是“盖住屏幕”，不会让程序停止运行。" />
+                    <TextBlock TextWrapping="Wrap" Text="2. 任务管理器可以结束本程序；安全模式可以绕过。" />
+                    <TextBlock TextWrapping="Wrap" Text="3. 忘记 PIN 可通过密保问题或删除配置文件重置。" />
+                    <TextBlock
+                        FontSize="12"
+                        Opacity="0.55"
+                        Text="配置只保存在本机，不联网、不上传。"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

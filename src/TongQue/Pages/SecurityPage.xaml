@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TongQue.Pages.SecurityPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer Padding="24,16,24,24">
+        <StackPanel MaxWidth="800" HorizontalAlignment="Stretch" Spacing="16">
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="安全" />
+
+            <InfoBar
+                x:Name="MessageBar"
+                IsClosable="True"
+                IsOpen="False"
+                Severity="Success" />
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="PIN" />
+                    <TextBlock x:Name="PinStatusText" Opacity="0.7" TextWrapping="Wrap" />
+                    <Button Click="ChangePin_Click" Content="修改 PIN" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="密保问题" />
+                    <TextBlock x:Name="QuestionText" Opacity="0.8" TextWrapping="Wrap" />
+                    <Button Click="ChangeQuestion_Click" Content="修改密保问题" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="错误与冷却" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="PIN 连续 5 次错误暂停 30 秒，累计 10 次暂停 5 分钟。密保答案 5 次错误暂停 5 分钟。两条计数分开。"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock FontWeight="SemiBold" Text="退出保护" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="关闭设置窗口只会收进托盘；退出程序需要 PIN。"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock
+                FontSize="12"
+                Opacity="0.55"
+                Text="边界：本工具只遮挡屏幕，任务管理器可以结束它，安全模式可以绕过。"
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>
