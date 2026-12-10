@@ -1,0 +1,11 @@
+# 构建输出
+src/TongQue/bin/
+src/TongQue/obj/
+publish/
+artifacts/
+.vs/
+
+# 本地/工具
+*.user
+*.suo
+*.log
