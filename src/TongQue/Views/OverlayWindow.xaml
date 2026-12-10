@@ -12,6 +12,7 @@
         x:Name="Root"
         Background="#F2000000"
         KeyDown="Root_KeyDown"
+        PointerPressed="Root_PointerPressed"
         RequestedTheme="Dark">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel
@@ -42,12 +43,12 @@
                     Opacity="0.9" />
                 <PasswordBox
                     x:Name="PinBox"
-                    Width="280"
+                    Width="1"
+                    Height="1"
                     MaxLength="8"
-                    HorizontalAlignment="Center"
+                    Opacity="0"
                     KeyDown="PinBox_KeyDown"
-                    PasswordChanged="PinBox_PasswordChanged"
-                    PlaceholderText="输入 PIN" />
+                    PasswordChanged="PinBox_PasswordChanged" />
                 <TextBlock
                     x:Name="ErrorText"
                     HorizontalAlignment="Center"
@@ -64,6 +65,7 @@
                         Style="{StaticResource AccentButtonStyle}" />
                     <Button Click="Pause_Click" Content="暂停 15 分钟" />
                     <Button Click="Forgot_Click" Content="忘记 PIN" />
+                    <Button Click="Exit_Click" Content="退出程序" />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
@@ -100,12 +102,12 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Click="ResetCancel_Click" Content="取消" />
                         <Button Click="AnswerNext_Click" Content="下一步" />
+                        <Button
+                            x:Name="RecoveryLink"
+                            Click="Recovery_Click"
+                            Content="改用恢复码"
+                            Visibility="Collapsed" />
                     </StackPanel>
-                    <Button
-                        x:Name="RecoveryLink"
-                        Click="Recovery_Click"
-                        Content="改用恢复码"
-                        Visibility="Collapsed" />
                 </StackPanel>
                 <StackPanel
                     x:Name="RecoveryPanel"

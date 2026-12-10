@@ -204,6 +204,16 @@ public partial class App : Application
         AppState.Instance.Pause(duration);
     }
 
+    /// <summary>解锁遮罩后退出（调用方已校验 PIN）。</summary>
+    public void ExitFromLock()
+    {
+        Lock?.Dispose();
+        Lock = null;
+        Tray?.Dispose();
+        Tray = null;
+        Exit();
+    }
+
     private async Task ExitAsync()
     {
         if (!await VerifyPinAsync("global", "退出铜雀需要 PIN。"))

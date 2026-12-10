@@ -32,6 +32,7 @@ public sealed class LockController : IDisposable
         _overlays.ResetCancelled += () => _overlays.BackToPin();
         _overlays.RecoveryRequested += OnRecoveryRequested;
         _overlays.RecoverySubmitted += OnRecoverySubmitted;
+        _overlays.ExitRequested += OnExitRequested;
     }
 
     public bool IsOverlayVisible => _overlays.IsVisible;
@@ -181,6 +182,18 @@ public sealed class LockController : IDisposable
         }
 
         _overlays.ShowResetQuestion(question.Question);
+    }
+
+    private void OnExitRequested(string pin)
+    {
+        if (!UnlockService.VerifyGlobal(pin, out var error))
+        {
+            _overlays.ShowError(error);
+            return;
+        }
+
+        Log.Info("从遮罩退出程序");
+        App.Instance.ExitFromLock();
     }
 
     private void OnRecoveryRequested()
