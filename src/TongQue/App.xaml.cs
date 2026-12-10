@@ -14,6 +14,10 @@ public partial class App : Application
     public static bool SmokeMode { get; } =
         Environment.GetCommandLineArgs().Any(arg => arg.Equals("--smoke", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>测试用：离屏窗口也走真实的前台抢占与聚焦路径。</summary>
+    public static bool SmokeActivate { get; } =
+        Environment.GetCommandLineArgs().Any(arg => arg.Equals("--smoke-activate", StringComparison.OrdinalIgnoreCase));
+
     public MainWindow? MainWindow { get; private set; }
     public Views.OnboardingWindow? OnboardingWindow { get; private set; }
     public TrayIcon? Tray { get; private set; }

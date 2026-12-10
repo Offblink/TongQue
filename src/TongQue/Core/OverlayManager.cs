@@ -134,6 +134,19 @@ public sealed class OverlayManager : IDisposable
             entry.Window.BackToPin();
     }
 
+    /// <summary>遮罩可见时保持前台与输入焦点（系统可能拒绝一次前台抢占）。</summary>
+    public void ReassertFocus()
+    {
+        if (!IsVisible || Primary is null)
+            return;
+
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Primary);
+        if (Win32.GetForegroundWindow() != hwnd)
+            Win32.ForceForeground(hwnd);
+
+        Primary.FocusPin();
+    }
+
     public void ReassertTopmost()
     {
         foreach (var entry in _entries)
@@ -153,6 +166,13 @@ public sealed class OverlayManager : IDisposable
             // 离屏 + 不激活：测试时不覆盖用户桌面。
             Win32.MoveWindow(hwnd, -20000 - index * 40, -20000, 800, 600, false);
             Win32.ShowWindow(hwnd, 4);
+
+            if (isPrimary && App.SmokeActivate)
+            {
+                Win32.ForceForeground(hwnd);
+                entry.Window.FocusPin();
+            }
+
             return;
         }
 
@@ -161,7 +181,29 @@ public sealed class OverlayManager : IDisposable
             entry.Window.AppWindow.MoveAndResize(ToRect(entry.Rect));
             entry.Window.AppWindow.Show();
             entry.Window.Activate();
+            Win32.ForceForeground(hwnd);
             entry.Window.FocusPin();
+
+            // 前台锁可能让第一次抢占失败；短暂内重试几次。
+            var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(180);
+            var tries = 0;
+            timer.Tick += (_, _) =>
+            {
+                if (!IsVisible || Primary is null)
+                {
+                    timer.Stop();
+                    return;
+                }
+
+                if (Win32.GetForegroundWindow() != hwnd)
+                    Win32.ForceForeground(hwnd);
+
+                Primary.FocusPin();
+                if (++tries >= 4)
+                    timer.Stop();
+            };
+            timer.Start();
             return;
         }
 

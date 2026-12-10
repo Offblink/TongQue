@@ -131,6 +131,7 @@ public sealed class LockController : IDisposable
         {
             _overlays.RefreshDisplays();
             _overlays.ReassertTopmost();
+            _overlays.ReassertFocus();
         }
 
         if (AppState.Instance.IsPaused)

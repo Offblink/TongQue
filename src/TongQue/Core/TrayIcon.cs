@@ -34,9 +34,18 @@ public sealed class TrayIcon : IDisposable
         };
 
         Win32.RegisterClassEx(ref wndClass);
+        // message-only 窗口无法成为前台，TrackPopupMenuEx 会立刻取消；
+        // 用一个“屏幕外 1×1、可见但不抢焦点”的工具窗口做宿主（经典 NotifyIcon 做法）。
+        const uint WS_EX_TOOLWINDOW = 0x80;
         _hwnd = Win32.CreateWindowEx(
-            0, wndClass.lpszClassName, "铜雀", 0, 0, 0, 0, 0,
-            Win32.HWND_MESSAGE, IntPtr.Zero, instance, IntPtr.Zero);
+            WS_EX_TOOLWINDOW, wndClass.lpszClassName, "铜雀", 0,
+            0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            Win32.MoveWindow(_hwnd, -32000, -32000, 1, 1, false);
+            Win32.ShowWindow(_hwnd, 4); // SW_SHOWNOACTIVATE
+        }
 
         if (_hwnd == IntPtr.Zero)
         {
@@ -141,15 +150,19 @@ public sealed class TrayIcon : IDisposable
             Win32.AppendMenu(menu, Win32.MF_STRING, new IntPtr(6), "退出");
 
             Win32.GetCursorPos(out var point);
-            Win32.SetForegroundWindow(_hwnd);
+            Win32.ForceForeground(_hwnd);
+            // 经典先例：抢前台后先投一个 WM_NULL，再弹菜单，否则菜单会被立刻取消。
+            Win32.PostMessage(_hwnd, Win32.WM_NULL, IntPtr.Zero, IntPtr.Zero);
             var command = Win32.TrackPopupMenuEx(
                 menu,
                 Win32.TPM_RETURNCMD | Win32.TPM_RIGHTBUTTON,
                 point.X, point.Y, _hwnd, IntPtr.Zero);
-            Win32.PostMessage(_hwnd, Win32.WM_NULL, IntPtr.Zero, IntPtr.Zero);
 
             if (command > 0)
+            {
+                Log.Info($"托盘命令：{command}");
                 Command?.Invoke(command);
+            }
         }
         finally
         {

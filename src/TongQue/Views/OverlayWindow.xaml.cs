@@ -69,7 +69,20 @@ public sealed partial class OverlayWindow : Window
     public void FocusPin()
     {
         PinBox.Focus(FocusState.Programmatic);
-        DispatcherQueue.TryEnqueue(() => PinBox.Focus(FocusState.Programmatic));
+
+        // 窗口刚显示时 XAML 焦点可能还没准备好；分批重试。
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(120);
+        var tries = 0;
+        timer.Tick += (_, _) =>
+        {
+            if (ResetScroll.Visibility == Visibility.Collapsed)
+                PinBox.Focus(FocusState.Programmatic);
+
+            if (++tries >= 4)
+                timer.Stop();
+        };
+        timer.Start();
     }
 
     public void ShowError(string message)

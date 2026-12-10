@@ -137,6 +137,42 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    public static extern bool AttachThreadInput(uint attachThread, uint attachTo, bool attach);
+
+    [DllImport("user32.dll")]
+    public static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetFocus(IntPtr hWnd);
+
+    /// <summary>绕过前台锁：AttachThreadInput 到当前前台线程后把窗口抬到前台。</summary>
+    public static void ForceForeground(IntPtr hwnd)
+    {
+        var foreground = GetForegroundWindow();
+        uint targetThread = 0;
+        if (foreground != IntPtr.Zero)
+            targetThread = GetWindowThreadProcessId(foreground, out _);
+
+        var current = GetCurrentThreadId();
+        var attached = targetThread != 0 && targetThread != current &&
+                       AttachThreadInput(current, targetThread, true);
+        try
+        {
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+            SetFocus(hwnd);
+        }
+        finally
+        {
+            if (attached)
+                AttachThreadInput(current, targetThread, false);
+        }
+    }
+
     [DllImport("user32.dll")]
     public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
